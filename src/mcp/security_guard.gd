@@ -9,6 +9,10 @@ const ALLOWED_TOOLS := [
 	"preview_character",
 	"save_character",
 	"undo_last_action",
+	"list_locations_and_actions",
+	"setup_scene",
+	"add_or_update_beat",
+	"set_camera_shot",
 ]
 
 var auth_token: String = ""

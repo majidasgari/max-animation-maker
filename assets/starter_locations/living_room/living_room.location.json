@@ -1,0 +1,256 @@
+{
+	"anchors": [
+		{
+			"forward": [
+				0.0,
+				0.0,
+				-1.0
+			],
+			"id": "door_entrance",
+			"kind": "doorway",
+			"label": "Living Room Entrance",
+			"position": [
+				-2.2,
+				0.0,
+				2.25
+			],
+			"supported_actions": [
+				"enter",
+				"exit",
+				"walk_to",
+				"stand"
+			]
+		},
+		{
+			"contact_offset": 0.36,
+			"forward": [
+				-1.0,
+				0.0,
+				0.0
+			],
+			"id": "wall_right_lean",
+			"kind": "lean_surface",
+			"label": "Right Wall by the Window",
+			"position": [
+				3.14,
+				0.0,
+				-0.8
+			],
+			"supported_actions": [
+				"lean_back",
+				"walk_to",
+				"stand",
+				"idle",
+				"arms_crossed",
+				"look_at"
+			]
+		},
+		{
+			"forward": [
+				0.0,
+				0.0,
+				1.0
+			],
+			"id": "sofa_seat_a",
+			"kind": "sit",
+			"label": "Sofa Seat A",
+			"position": [
+				0.0,
+				0.0,
+				-0.95
+			],
+			"seat_height": 0.46,
+			"supported_actions": [
+				"sit",
+				"sit_idle",
+				"talk_seated",
+				"stand_up",
+				"walk_to",
+				"look_at"
+			]
+		},
+		{
+			"forward": [
+				-1.0,
+				0.0,
+				0.0
+			],
+			"id": "armchair_seat_a",
+			"kind": "sit",
+			"label": "Armchair Seat",
+			"position": [
+				1.75,
+				0.0,
+				1.0
+			],
+			"seat_height": 0.46,
+			"supported_actions": [
+				"sit",
+				"sit_idle",
+				"talk_seated",
+				"stand_up",
+				"walk_to",
+				"look_at"
+			]
+		},
+		{
+			"forward": [
+				0.0,
+				0.0,
+				-1.0
+			],
+			"id": "stand_center",
+			"kind": "stand",
+			"label": "Center Living Room",
+			"position": [
+				0.4,
+				0.0,
+				1.1
+			],
+			"supported_actions": [
+				"stand",
+				"walk_to",
+				"talk",
+				"wave",
+				"point",
+				"idle",
+				"run",
+				"walk_slow",
+				"arms_crossed",
+				"hands_on_hips",
+				"nod_yes",
+				"nod_no",
+				"look_around",
+				"think",
+				"bow",
+				"shrug",
+				"clap",
+				"reach",
+				"wait",
+				"look_at"
+			]
+		},
+		{
+			"forward": [
+				-1.0,
+				0.0,
+				0.0
+			],
+			"id": "stand_tv",
+			"kind": "stand",
+			"label": "In Front of the TV",
+			"position": [
+				-2.35,
+				0.0,
+				0.2
+			],
+			"supported_actions": [
+				"stand",
+				"walk_to",
+				"talk",
+				"wave",
+				"point",
+				"idle",
+				"run",
+				"walk_slow",
+				"arms_crossed",
+				"hands_on_hips",
+				"nod_yes",
+				"nod_no",
+				"look_around",
+				"think",
+				"bow",
+				"shrug",
+				"clap",
+				"reach",
+				"wait",
+				"look_at"
+			]
+		},
+		{
+			"forward": [
+				0.0,
+				0.0,
+				-1.0
+			],
+			"id": "stand_window",
+			"kind": "stand",
+			"label": "Corner by the Window",
+			"position": [
+				2.25,
+				0.0,
+				-2.05
+			],
+			"supported_actions": [
+				"stand",
+				"walk_to",
+				"talk",
+				"wave",
+				"point",
+				"idle",
+				"run",
+				"walk_slow",
+				"arms_crossed",
+				"hands_on_hips",
+				"nod_yes",
+				"nod_no",
+				"look_around",
+				"think",
+				"bow",
+				"shrug",
+				"clap",
+				"reach",
+				"wait",
+				"look_at"
+			]
+		},
+		{
+			"forward": [
+				0.0,
+				0.0,
+				-1.0
+			],
+			"id": "look_window",
+			"kind": "look_target",
+			"label": "Back Window",
+			"position": [
+				1.8,
+				1.6,
+				-2.66
+			],
+			"supported_actions": [
+				"look_at"
+			]
+		},
+		{
+			"forward": [
+				-1.0,
+				0.0,
+				0.0
+			],
+			"id": "look_tv",
+			"kind": "look_target",
+			"label": "Television Screen",
+			"position": [
+				-3.39,
+				1.35,
+				0.2
+			],
+			"supported_actions": [
+				"look_at"
+			]
+		}
+	],
+	"id": "loc_living_room_01",
+	"license": "CC0-1.0",
+	"lighting_presets": [
+		"morning",
+		"sunset",
+		"night"
+	],
+	"name": "Living Room",
+	"scene_path": "res://assets/starter_locations/living_room/living_room.tscn",
+	"schema_version": "1.0",
+	"source": "procedural, max-animation-maker",
+	"style": "stylized_realistic"
+}

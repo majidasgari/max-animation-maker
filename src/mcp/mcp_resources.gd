@@ -1,13 +1,23 @@
 class_name MCPResources
 extends RefCounted
-## Compact MCP Resources for low-token character and cost awareness.
+## Compact MCP Resources for low-token character, cost and stage awareness.
 
 var character_engine: CharacterEngine
 var cost_tracker: Callable
+var stage_director: StageDirector
+var location_catalog: LocationCatalog
 
 
-func _init(p_engine: CharacterEngine = null) -> void:
+func _init(
+	p_engine: CharacterEngine = null,
+	p_stage_director: StageDirector = null,
+	p_location_catalog: LocationCatalog = null
+) -> void:
 	character_engine = p_engine
+	stage_director = p_stage_director
+	location_catalog = p_location_catalog
+	if location_catalog == null and stage_director != null:
+		location_catalog = stage_director.location_catalog
 
 
 func list_resources() -> Array[Dictionary]:
@@ -28,6 +38,18 @@ func list_resources() -> Array[Dictionary]:
 			"uri": "studio://project/cost",
 			"name": "Session LLM Usage & Cost",
 			"description": "Token counts and estimated USD cost for the current session.",
+			"mimeType": "application/json",
+		},
+		{
+			"uri": "studio://scene/summary",
+			"name": "Current Scene Summary",
+			"description": "Ultra-compact text summary of the current location, lighting, cast, anchors and Beat timeline.",
+			"mimeType": "text/plain",
+		},
+		{
+			"uri": "studio://locations/current/anchors",
+			"name": "Current Location Anchors",
+			"description": "Full Semantic Anchor list for the current location including occupied_by occupancy.",
 			"mimeType": "application/json",
 		},
 	]
@@ -73,6 +95,33 @@ func read_resource(uri: String) -> Dictionary:
 					"uri": uri,
 					"mimeType": "application/json",
 					"text": JSON.stringify(usage, "  "),
+				}],
+			}
+		"studio://scene/summary":
+			if stage_director == null:
+				return {"ok": false, "error": "StageDirector is not initialized."}
+			return {
+				"ok": true,
+				"contents": [{
+					"uri": uri,
+					"mimeType": "text/plain",
+					"text": stage_director.get_scene_summary_text(),
+				}],
+			}
+		"studio://locations/current/anchors":
+			if stage_director == null:
+				return {"ok": false, "error": "StageDirector is not initialized."}
+			var loc_id := str(stage_director.studio_core.project_state.get("location_id", ""))
+			var anchors := stage_director.get_anchors_with_occupancy()
+			return {
+				"ok": true,
+				"contents": [{
+					"uri": uri,
+					"mimeType": "application/json",
+					"text": JSON.stringify({
+						"location_id": loc_id,
+						"anchors": anchors,
+					}, "  "),
 				}],
 			}
 		_:

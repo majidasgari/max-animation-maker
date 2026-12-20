@@ -969,8 +969,9 @@ func _sync_ui_from_recipe(recipe: Dictionary) -> void:
 		var btn_map: Dictionary = _equip_buttons[slot_key]
 		if slot_key == "accessories":
 			var worn: Array = []
-			if equip.get("accessories", []) is Array:
-				for a in equip["accessories"]:
+			var accessories_value: Variant = equip.get("accessories", [])
+			if accessories_value is Array:
+				for a in accessories_value:
 					worn.append(str(a))
 			var leg_a := str(equip.get("accessory", ""))
 			if not leg_a.is_empty() and leg_a not in worn:

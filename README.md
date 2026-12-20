@@ -4,7 +4,7 @@
 
 ## وضعیت فعلی
 
-پروژه در مرحلهٔ **راه‌اندازی اولیه (Initialization)** قرار دارد. اسکلت مخزن، پروژهٔ `Godot 4.7`، تست دودتست (`Smoke Test`) و سندهای راهنما و معماری آماده شده‌اند. پیاده‌سازی فنی فازها طبق [docs/MASTER_PLAN.md](file:///data/Codes/max/max-animation-maker/docs/MASTER_PLAN.md) و پیگیری پیشرفت در [PROGRESS.md](file:///data/Codes/max/max-animation-maker/PROGRESS.md) انجام می‌شود.
+پروژه در پایان **فاز ۲** قرار دارد: Character Studio (فاز ۱) به‌همراه چهار لندمارک پیش‌فرض، کتابخانهٔ حرکت‌های انسان‌نما، موتور کارگردانی معنایی صحنه و ابزارهای `MCP` کارگردانی پیاده‌سازی و با تست‌های خودکار تأیید شده‌اند. پیاده‌سازی فازهای بعدی طبق [docs/MASTER_PLAN.md](file:///data/Codes/max/max-animation-maker/docs/MASTER_PLAN.md) و پیگیری پیشرفت در [PROGRESS.md](file:///data/Codes/max/max-animation-maker/PROGRESS.md) انجام می‌شود.
 
 ## پیش‌نیازها
 

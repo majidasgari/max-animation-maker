@@ -1,0 +1,267 @@
+{
+	"anchors": [
+		{
+			"forward": [
+				0.0,
+				0.0,
+				-1.0
+			],
+			"id": "door_entrance",
+			"kind": "doorway",
+			"label": "Front Entrance Door",
+			"position": [
+				0.0,
+				0.0,
+				2.4
+			],
+			"supported_actions": [
+				"enter",
+				"exit",
+				"walk_to",
+				"stand"
+			]
+		},
+		{
+			"contact_offset": 0.36,
+			"forward": [
+				0.0,
+				0.0,
+				1.0
+			],
+			"id": "wall_near_window",
+			"kind": "lean_surface",
+			"label": "Wall Below the Front Window",
+			"position": [
+				0.5,
+				0.0,
+				-2.64
+			],
+			"supported_actions": [
+				"lean_back",
+				"walk_to",
+				"stand",
+				"idle",
+				"arms_crossed",
+				"look_at"
+			]
+		},
+		{
+			"contact_offset": 0.36,
+			"forward": [
+				-1.0,
+				0.0,
+				0.0
+			],
+			"id": "wall_right_lean",
+			"kind": "lean_surface",
+			"label": "Right Wall by the Counter",
+			"position": [
+				3.64,
+				0.0,
+				1.2
+			],
+			"supported_actions": [
+				"lean_back",
+				"walk_to",
+				"stand",
+				"idle",
+				"arms_crossed",
+				"look_at"
+			]
+		},
+		{
+			"forward": [
+				0.0,
+				0.0,
+				-1.0
+			],
+			"id": "table_01_chair_a",
+			"kind": "sit",
+			"label": "Window Table Chair A",
+			"position": [
+				-1.2,
+				0.0,
+				-0.95
+			],
+			"seat_height": 0.46,
+			"supported_actions": [
+				"sit",
+				"sit_idle",
+				"talk_seated",
+				"stand_up",
+				"walk_to",
+				"look_at"
+			]
+		},
+		{
+			"forward": [
+				-1.0,
+				0.0,
+				0.0
+			],
+			"id": "counter_chair_a",
+			"kind": "sit",
+			"label": "Counter Chair A",
+			"position": [
+				-2.4,
+				0.0,
+				0.65
+			],
+			"seat_height": 0.46,
+			"supported_actions": [
+				"sit",
+				"sit_idle",
+				"talk_seated",
+				"stand_up",
+				"walk_to",
+				"look_at"
+			]
+		},
+		{
+			"forward": [
+				0.0,
+				0.0,
+				1.0
+			],
+			"id": "lounge_chair_a",
+			"kind": "sit",
+			"label": "Lounge Armchair",
+			"position": [
+				2.7,
+				0.0,
+				-0.9
+			],
+			"seat_height": 0.46,
+			"supported_actions": [
+				"sit",
+				"sit_idle",
+				"talk_seated",
+				"stand_up",
+				"walk_to",
+				"look_at"
+			]
+		},
+		{
+			"forward": [
+				0.0,
+				0.0,
+				-1.0
+			],
+			"id": "stand_center",
+			"kind": "stand",
+			"label": "Center Floor",
+			"position": [
+				0.8,
+				0.0,
+				0.6
+			],
+			"supported_actions": [
+				"stand",
+				"walk_to",
+				"talk",
+				"wave",
+				"point",
+				"idle",
+				"run",
+				"walk_slow",
+				"arms_crossed",
+				"hands_on_hips",
+				"nod_yes",
+				"nod_no",
+				"look_around",
+				"think",
+				"bow",
+				"shrug",
+				"clap",
+				"reach",
+				"wait",
+				"look_at"
+			]
+		},
+		{
+			"forward": [
+				-1.0,
+				0.0,
+				0.0
+			],
+			"id": "stand_counter",
+			"kind": "stand",
+			"label": "Counter Standing Spot",
+			"position": [
+				-2.0,
+				0.0,
+				1.9
+			],
+			"supported_actions": [
+				"stand",
+				"walk_to",
+				"talk",
+				"wave",
+				"point",
+				"idle",
+				"run",
+				"walk_slow",
+				"arms_crossed",
+				"hands_on_hips",
+				"nod_yes",
+				"nod_no",
+				"look_around",
+				"think",
+				"bow",
+				"shrug",
+				"clap",
+				"reach",
+				"wait",
+				"look_at"
+			]
+		},
+		{
+			"forward": [
+				0.0,
+				0.0,
+				-1.0
+			],
+			"id": "look_window",
+			"kind": "look_target",
+			"label": "Front Window",
+			"position": [
+				0.5,
+				1.85,
+				-2.91
+			],
+			"supported_actions": [
+				"look_at"
+			]
+		},
+		{
+			"forward": [
+				-1.0,
+				0.0,
+				0.0
+			],
+			"id": "look_menu_board",
+			"kind": "look_target",
+			"label": "Cafe Menu Board",
+			"position": [
+				-3.86,
+				1.7,
+				0.2
+			],
+			"supported_actions": [
+				"look_at"
+			]
+		}
+	],
+	"id": "loc_cozy_cafe_01",
+	"license": "CC0-1.0",
+	"lighting_presets": [
+		"morning",
+		"sunset",
+		"night"
+	],
+	"name": "Cozy Cafe",
+	"scene_path": "res://assets/starter_locations/cozy_cafe/cozy_cafe.tscn",
+	"schema_version": "1.0",
+	"source": "procedural, max-animation-maker",
+	"style": "stylized_realistic"
+}

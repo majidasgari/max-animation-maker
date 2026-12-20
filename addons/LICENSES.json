@@ -43,6 +43,20 @@
       "license": "CC-BY-3.0",
       "source": "https://github.com/V-Sekai/godot-vrm/tree/master/vrm_samples",
       "notes": "Original Godette model by SirRichard94, VRM adaptation by Lyuma. Used as Phase 0 runtime VRM smoke-test sample only."
+    },
+    {
+      "name": "Starter Locations (Cozy Cafe, Living Room, City Alley, Office)",
+      "path": "assets/starter_locations/",
+      "license": "CC0-1.0",
+      "source": "procedural, max-animation-maker",
+      "notes": "Procedural BoxMesh/CylinderMesh geometry, StaticBody3D collision and semantic *.location.json metadata authored in-house; navigation is baked at load time."
+    },
+    {
+      "name": "Procedural Humanoid Action Library",
+      "path": "src/direction/humanoid_actions.gd",
+      "license": "CC0-1.0",
+      "source": "procedural, max-animation-maker",
+      "notes": "25 in-house procedural humanoid clips mapped to 27 semantic actions; see assets/animations/CREDITS.md."
     }
   ]
 }

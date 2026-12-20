@@ -2,10 +2,12 @@ extends Control
 ## Main Studio Application Shell wiring StudioCore, CharacterEngine, MCPHttpServer, DirectorAgent & UI.
 
 const CHARACTER_STUDIO_SCENE := preload("res://src/ui/character_studio/character_studio.tscn")
+const STAGE_VIEW_SCENE := preload("res://src/ui/stage_viewport/stage_viewport.tscn")
 const CHAT_SIDEBAR_SCENE := preload("res://src/ui/chat_sidebar/chat_sidebar.tscn")
 
 var _core: StudioCore
 var _char_engine: CharacterEngine
+var _stage_director: StageDirector
 var _mcp_guard: MCPSecurityGuard
 var _mcp_registry: MCPToolRegistry
 var _mcp_resources: MCPResources
@@ -14,7 +16,11 @@ var _llm_client: OpenAICompatibleLLMClient
 var _director_agent: DirectorAgent
 
 var _char_studio: Control
+var _stage_view: Control
 var _chat_sidebar: Control
+var _mode_char_btn: Button
+var _mode_stage_btn: Button
+var _character_only_buttons: Array[Control] = []
 
 var _undo_btn: Button
 var _redo_btn: Button
@@ -71,9 +77,11 @@ func _init_backend() -> void:
 	_llm_client.name = "LLMClient"
 	add_child(_llm_client)
 
+	_stage_director = StageDirector.new(_core, _char_engine)
+
 	_mcp_guard = MCPSecurityGuard.new()
-	_mcp_registry = MCPToolRegistry.new(_char_engine, _mcp_guard)
-	_mcp_resources = MCPResources.new(_char_engine)
+	_mcp_registry = MCPToolRegistry.new(_char_engine, _mcp_guard, _stage_director)
+	_mcp_resources = MCPResources.new(_char_engine, _stage_director, _stage_director.location_catalog)
 	_mcp_resources.cost_tracker = Callable(_llm_client, "get_usage_summary")
 
 	_mcp_server = MCPHttpServer.new()
@@ -124,10 +132,22 @@ func _build_ui() -> void:
 	phase_badge.add_theme_stylebox_override("panel", StudioTheme.make_badge_style(StudioTheme.GOLD))
 	hbox.add_child(phase_badge)
 	var phase_lbl := Label.new()
-	phase_lbl.text = "Character Studio"
+	phase_lbl.text = "3D Studio"
 	phase_lbl.add_theme_font_size_override("font_size", 11)
 	phase_lbl.add_theme_color_override("font_color", StudioTheme.GOLD)
 	phase_badge.add_child(phase_lbl)
+
+	_mode_char_btn = Button.new()
+	_mode_char_btn.text = "Character Studio"
+	_mode_char_btn.pressed.connect(func() -> void: _switch_mode(false))
+	StudioTheme.apply_pill_state(_mode_char_btn, true)
+	hbox.add_child(_mode_char_btn)
+
+	_mode_stage_btn = Button.new()
+	_mode_stage_btn.text = "Stage"
+	_mode_stage_btn.pressed.connect(func() -> void: _switch_mode(true))
+	StudioTheme.apply_pill_state(_mode_stage_btn, false)
+	hbox.add_child(_mode_stage_btn)
 
 	hbox.add_child(VSeparator.new())
 
@@ -136,6 +156,7 @@ func _build_ui() -> void:
 	rand_btn.icon = load("res://assets/icons/dice.svg")
 	rand_btn.pressed.connect(func() -> void: _char_engine.randomize_character())
 	hbox.add_child(rand_btn)
+	_character_only_buttons.append(rand_btn)
 
 	_undo_btn = Button.new()
 	_undo_btn.text = "Undo"
@@ -157,12 +178,14 @@ func _build_ui() -> void:
 	save_btn.add_theme_stylebox_override("normal", StudioTheme.make_primary_button_style())
 	save_btn.pressed.connect(_save_current_character)
 	hbox.add_child(save_btn)
+	_character_only_buttons.append(save_btn)
 
 	var import_btn := Button.new()
 	import_btn.text = "Import .VRM/.GLB"
 	import_btn.icon = load("res://assets/icons/import.svg")
 	import_btn.pressed.connect(_open_import_dialog)
 	hbox.add_child(import_btn)
+	_character_only_buttons.append(import_btn)
 
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -221,6 +244,13 @@ func _build_ui() -> void:
 	_char_studio.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_char_studio.connect("import_requested", _open_import_dialog)
 	body_hbox.add_child(_char_studio)
+
+	_stage_view = STAGE_VIEW_SCENE.instantiate()
+	_stage_view.call("configure", _stage_director)
+	_stage_view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_stage_view.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_stage_view.visible = false
+	body_hbox.add_child(_stage_view)
 
 	_chat_sidebar = CHAT_SIDEBAR_SCENE.instantiate()
 	_chat_sidebar.call("configure", _director_agent)
@@ -317,6 +347,19 @@ func _open_settings_dialog() -> void:
 	_port_input.text = str(_mcp_server.bind_port)
 	_token_input.text = _mcp_guard.auth_token
 	_settings_dialog.popup_centered()
+
+
+func _switch_mode(show_stage: bool) -> void:
+	if _char_studio != null:
+		_char_studio.visible = not show_stage
+	if _stage_view != null:
+		_stage_view.visible = show_stage
+	for control in _character_only_buttons:
+		control.visible = not show_stage
+	if _mode_char_btn != null:
+		StudioTheme.apply_pill_state(_mode_char_btn, not show_stage)
+	if _mode_stage_btn != null:
+		StudioTheme.apply_pill_state(_mode_stage_btn, show_stage)
 
 
 func _toggle_chat_sidebar() -> void:
