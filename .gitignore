@@ -1,0 +1,29 @@
+# Godot 4
+.godot/
+*.translation
+export_presets.cfg
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+
+# Build & exports
+build/
+dist/
+*.mp4
+
+# Runtime caches & bundled binaries
+assets/cache/
+tools/ffmpeg/ffmpeg
+tools/ffmpeg/ffmpeg.exe
+
+# OS & editor
+.DS_Store
+*.swp
+*.log
