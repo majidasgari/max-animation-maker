@@ -1,0 +1,41 @@
+{
+  "addons": [
+    {
+      "name": "NitroxNova/humanizer",
+      "path": "addons/humanizer",
+      "license": "AGPL-3.0",
+      "source": "https://github.com/NitroxNova/humanizer",
+      "notes": "User-approved license exception documented in AGENTS.md; bundled MakeHuman targets and base assets are CC0-1.0."
+    },
+    {
+      "name": "V-Sekai/godot-vrm",
+      "path": "addons/vrm",
+      "license": "MIT",
+      "source": "https://github.com/V-Sekai/godot-vrm",
+      "notes": "VRM 0.0 / 1.0 importer and exporter for Godot 4."
+    },
+    {
+      "name": "Godot-MToon-Shader",
+      "path": "addons/Godot-MToon-Shader",
+      "license": "MIT",
+      "source": "https://github.com/V-Sekai/godot-vrm",
+      "notes": "MToon shader required by VRM materials."
+    }
+  ],
+  "starter_assets": [
+    {
+      "name": "humanizer_assets (Skin_Generator, System_BodyParts, System_Clothes, System_Skin_Textures)",
+      "path": "assets/humanizer_data/",
+      "license": "CC0-1.0",
+      "source": "https://github.com/NitroxNova/humanizer_assets",
+      "notes": "MakeHuman CC0 starter asset packs downloaded via tools/fetch_starter_assets.sh."
+    },
+    {
+      "name": "Godette_vrm_v4.vrm",
+      "path": "assets/starter_characters/samples/Godette_vrm_v4.vrm",
+      "license": "CC-BY-3.0",
+      "source": "https://github.com/V-Sekai/godot-vrm/tree/master/vrm_samples",
+      "notes": "Original Godette model by SirRichard94, VRM adaptation by Lyuma. Used as Phase 0 runtime VRM smoke-test sample only."
+    }
+  ]
+}

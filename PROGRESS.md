@@ -22,10 +22,15 @@
 - [x] پاس کردن `make import`، `make test` و `make check`
 
 ### فاز ۰: اسپایک فنی کاراکترساز و هستهٔ دستورات
-- [ ] نصب و تأیید `NitroxNova/humanizer` + `MakeHuman Targets` و بسته‌ی پایهٔ `CC0`
-- [ ] نصب و تأیید `V-Sekai/godot-vrm` + `Godot-MToon-Shader`
-- [ ] پیاده‌سازی اسکلت `src/core/` (`command_bus.gd`، `undo_redo_manager.gd`، `project_serializer.gd`)
-- [ ] ۲ صحنهٔ دودتست (`Humanizer` + `VRM`) و تأیید `Go / No-Go`
+- [x] نصب و تأیید `NitroxNova/humanizer` + `MakeHuman Targets` و بسته‌ی پایهٔ `CC0` (`Skin_Generator.zip`، `System_BodyParts.zip`، `System_Clothes.zip`)
+- [x] نصب و تأیید `V-Sekai/godot-vrm` + `Godot-MToon-Shader`
+- [x] پیاده‌سازی اسکلت `src/core/` (`studio_command.gd`، `command_bus.gd`، `undo_redo_manager.gd`، `project_serializer.gd`، `studio_core.gd`)
+- [x] ۲ صحنهٔ دودتست (`Humanizer` + `VRM`) در `src/ui/phase0/` و تست‌های هدلس (`test_command_bus.gd`، `test_project_serializer.gd`، `test_phase0_humanizer.gd`، `test_phase0_vrm_runtime.gd`)
+- [ ] تأیید نهایی `Go / No-Go` توسط کاربر روی اجرای زندهٔ دسکتاپ
+
+**یادداشت فنی فاز ۰ (`Godot 4.7.2`):**
+- در `addons/humanizer/scripts/resources/human_config.gd` (خطوط ۷۴–۷۸)، دسترسی مستقیم `texture_overlays.albedo` روی دیکشنری تایپ‌شده `Dictionary[String, HumanizerOverlay]` هنگام نبود کلید `albedo` در `Godot 4.7.2` خطای زمان اجرا می‌داد؛ با بررسی `has("albedo")` ایمن‌سازی شد.
+- نمونهٔ `Godette_vrm_v4.vrm` با مجوز `CC-BY-3.0` صرفاً برای دودتست رانتایم `VRM` در فاز ۰ اضافه شد و در `addons/LICENSES.json` ثبت گردید.
 
 ### فاز ۱: اپلیکیشن مستقل `Character Studio` (سبک `BG3`) + `MCP` و مدل `Flash`
 - [ ] پیاده‌سازی `Character Engine` (`humanizer_adapter.gd`، `vrm_adapter.gd`، ذخیره/بازیابی `*.char.json`)

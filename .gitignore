@@ -20,6 +20,7 @@ dist/
 
 # Runtime caches & bundled binaries
 assets/cache/
+assets/humanizer_data/*.zip
 tools/ffmpeg/ffmpeg
 tools/ffmpeg/ffmpeg.exe
 
