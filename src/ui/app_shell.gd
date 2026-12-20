@@ -35,6 +35,14 @@ var _key_input: LineEdit
 var _model_input: LineEdit
 var _port_input: LineEdit
 var _token_input: LineEdit
+var _tts_backend_option: OptionButton
+var _tts_voice_input: LineEdit
+var _tts_speed_input: LineEdit
+var _tts_pitch_input: LineEdit
+var _tts_model_input: LineEdit
+var _tts_api_voice_input: LineEdit
+var _tts_piper_command_input: LineEdit
+var _tts_piper_model_input: LineEdit
 
 
 func _ready() -> void:
@@ -275,19 +283,46 @@ func _build_file_dialog() -> void:
 
 func _build_settings_dialog() -> void:
 	_settings_dialog = AcceptDialog.new()
-	_settings_dialog.title = "Studio AI & MCP Settings"
+	_settings_dialog.title = "Studio AI, MCP & TTS Settings"
 	_settings_dialog.ok_button_text = "Save Settings"
-	_settings_dialog.min_size = Vector2i(460, 320)
+	_settings_dialog.min_size = Vector2i(540, 560)
+
+	var tabs := TabContainer.new()
+	tabs.custom_minimum_size = Vector2(500, 400)
+	_settings_dialog.add_child(tabs)
 
 	var vbox := VBoxContainer.new()
+	vbox.name = "AI & MCP"
 	vbox.add_theme_constant_override("separation", 10)
-	_settings_dialog.add_child(vbox)
+	tabs.add_child(vbox)
 
 	_url_input = _add_setting_field(vbox, "OpenAI-Compatible Base URL", _llm_client.base_url, false)
 	_key_input = _add_setting_field(vbox, "API Key (stored locally outside repo)", _llm_client.api_key, true)
 	_model_input = _add_setting_field(vbox, "Flash Model ID", _llm_client.model, false)
 	_port_input = _add_setting_field(vbox, "Local MCP Port (127.0.0.1)", str(_mcp_server.bind_port), false)
 	_token_input = _add_setting_field(vbox, "Optional MCP Bearer Token", _mcp_guard.auth_token, true)
+
+	var tts_box := VBoxContainer.new()
+	tts_box.name = "Text-to-Speech"
+	tts_box.add_theme_constant_override("separation", 8)
+	tabs.add_child(tts_box)
+
+	var backend_label := Label.new()
+	backend_label.text = "TTS Backend"
+	backend_label.add_theme_color_override("font_color", StudioTheme.TEXT_SECONDARY)
+	tts_box.add_child(backend_label)
+	_tts_backend_option = OptionButton.new()
+	for backend_name in AudioTTSManager.BACKENDS:
+		_tts_backend_option.add_item(str(backend_name))
+	tts_box.add_child(_tts_backend_option)
+
+	_tts_voice_input = _add_setting_field(tts_box, "Voice (espeak voice, e.g. en-us)", "", false)
+	_tts_speed_input = _add_setting_field(tts_box, "Speed (0.25 .. 4.0)", "", false)
+	_tts_pitch_input = _add_setting_field(tts_box, "Pitch (0 .. 99)", "", false)
+	_tts_model_input = _add_setting_field(tts_box, "TTS Model (OpenAI-compatible audio API)", "", false)
+	_tts_api_voice_input = _add_setting_field(tts_box, "TTS API Voice (e.g. alloy)", "", false)
+	_tts_piper_command_input = _add_setting_field(tts_box, "Piper Command (optional local binary)", "", false)
+	_tts_piper_model_input = _add_setting_field(tts_box, "Piper Model Path (.onnx)", "", false)
 
 	_settings_dialog.confirmed.connect(func() -> void:
 		_llm_client.save_settings(_url_input.text, _key_input.text, _model_input.text)
@@ -296,8 +331,48 @@ func _build_settings_dialog() -> void:
 		if new_port >= 1024 and new_port <= 65535 and new_port != _mcp_server.bind_port:
 			_mcp_server.bind_port = new_port
 			_start_mcp_server()
+		_save_tts_settings()
 	)
 	add_child(_settings_dialog)
+
+
+func _populate_tts_settings() -> void:
+	if _tts_backend_option == null:
+		return
+	var settings: Dictionary = _stage_director.audio_tts.get_settings()
+	for i in range(_tts_backend_option.item_count):
+		if _tts_backend_option.get_item_text(i) == str(settings.get("backend", "espeak")):
+			_tts_backend_option.select(i)
+			break
+	_tts_voice_input.text = str(settings.get("voice", "en-us"))
+	_tts_speed_input.text = str(settings.get("speed", 1.0))
+	_tts_pitch_input.text = str(settings.get("pitch", 50))
+	_tts_model_input.text = str(settings.get("model", ""))
+	_tts_api_voice_input.text = str(settings.get("api_voice", "alloy"))
+	_tts_piper_command_input.text = str(settings.get("piper_command", ""))
+	_tts_piper_model_input.text = str(settings.get("piper_model", ""))
+
+
+func _save_tts_settings() -> void:
+	if _tts_backend_option == null:
+		return
+	var backend := "espeak"
+	if _tts_backend_option.item_count > 0 and _tts_backend_option.selected >= 0:
+		backend = _tts_backend_option.get_item_text(_tts_backend_option.selected)
+	var speed_text := _tts_speed_input.text.strip_edges()
+	var pitch_text := _tts_pitch_input.text.strip_edges()
+	var speed := speed_text.to_float() if speed_text.is_valid_float() else 1.0
+	var pitch := int(pitch_text) if pitch_text.is_valid_int() else 50
+	_stage_director.audio_tts.save_settings({
+		"backend": backend,
+		"voice": _tts_voice_input.text.strip_edges(),
+		"speed": speed,
+		"pitch": pitch,
+		"model": _tts_model_input.text.strip_edges(),
+		"api_voice": _tts_api_voice_input.text.strip_edges(),
+		"piper_command": _tts_piper_command_input.text.strip_edges(),
+		"piper_model": _tts_piper_model_input.text.strip_edges(),
+	})
 
 
 func _add_setting_field(parent: VBoxContainer, label_text: String, initial: String, is_secret: bool) -> LineEdit:
@@ -346,6 +421,7 @@ func _open_settings_dialog() -> void:
 	_model_input.text = _llm_client.model
 	_port_input.text = str(_mcp_server.bind_port)
 	_token_input.text = _mcp_guard.auth_token
+	_populate_tts_settings()
 	_settings_dialog.popup_centered()
 
 

@@ -1,6 +1,6 @@
 class_name MCPToolRegistry
 extends RefCounted
-## Registers semantic MCP tools for Character Studio (Phase 1) and stage direction (Phase 2).
+## Registers semantic MCP tools for Character Studio (Phase 1), stage direction (Phase 2) and timeline/audio/export (Phase 3).
 ## Every mutating call is routed through CommandBus-backed engines/directors.
 
 var character_engine: CharacterEngine
@@ -228,9 +228,63 @@ func get_mcp_tools() -> Array[Dictionary]:
 	]
 
 
+func get_all_mcp_tools() -> Array[Dictionary]:
+	var tools: Array[Dictionary] = get_mcp_tools()
+	tools.append_array([
+		{
+			"name": "add_dialogue",
+			"description": "Add or update dialogue on an existing Beat, synthesize voice audio (cached TTS) and extend the Beat duration when needed. Routed through Undo/Redo.",
+			"inputSchema": {
+				"type": "object",
+				"properties": {
+					"beat_id": {"type": "string", "description": "Target Beat id."},
+					"actor_id": {"type": "string", "description": "Speaking actor_id from the cast."},
+					"text": {"type": "string", "minLength": 1, "maxLength": 2000},
+					"emotion": {"type": "string", "enum": ["neutral", "cheerful", "sad", "angry", "surprised", "serious"], "default": "neutral"},
+					"voice_id": {"type": "string"},
+					"speed": {"type": "number", "minimum": 0.25, "maximum": 4.0},
+					"pitch": {"type": "integer", "minimum": 0, "maximum": 99},
+				},
+				"required": ["beat_id", "actor_id", "text"],
+				"additionalProperties": false,
+			},
+		},
+		{
+			"name": "reorder_or_delete_beat",
+			"description": "Delete a Beat or reorder it up/down/to a specific index in the screenplay timeline. Routed through Undo/Redo.",
+			"inputSchema": {
+				"type": "object",
+				"properties": {
+					"beat_id": {"type": "string"},
+					"operation": {"type": "string", "enum": ["delete", "move_up", "move_down", "move_to"]},
+					"new_index": {"type": "integer", "minimum": 0, "description": "Target index for move_to (0..n-1)."},
+				},
+				"required": ["beat_id", "operation"],
+				"additionalProperties": false,
+			},
+		},
+		{
+			"name": "render_video",
+			"description": "Start a background MP4 render (with mixed dialogue/music audio) or poll an existing render job by job_id. Returns immediately with a job_id.",
+			"inputSchema": {
+				"type": "object",
+				"properties": {
+					"resolution": {"type": "string", "enum": ["720p", "1080p"]},
+					"fps": {"type": "integer", "enum": [24, 30]},
+					"quality": {"type": "string", "enum": ["draft", "standard", "high"]},
+					"output_name": {"type": "string", "description": "Optional simple file name written under user://renders/."},
+					"job_id": {"type": "string", "description": "When provided, returns the status of this render job."},
+				},
+				"additionalProperties": false,
+			},
+		},
+	])
+	return tools
+
+
 func get_openai_tools() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	for tool in get_mcp_tools():
+	for tool in get_all_mcp_tools():
 		out.append({
 			"type": "function",
 			"function": {
@@ -266,6 +320,18 @@ func call_tool(tool_name: String, arguments: Dictionary = {}, source: String = "
 			if stage_director == null:
 				return {"ok": false, "error": "StageDirector is not initialized."}
 			return stage_director.set_camera_shot(arguments, source)
+		"add_dialogue":
+			if stage_director == null:
+				return {"ok": false, "error": "StageDirector is not initialized."}
+			return stage_director.add_dialogue(arguments, source)
+		"reorder_or_delete_beat":
+			if stage_director == null:
+				return {"ok": false, "error": "StageDirector is not initialized."}
+			return stage_director.reorder_or_delete_beat(arguments, source)
+		"render_video":
+			if stage_director == null:
+				return {"ok": false, "error": "StageDirector is not initialized."}
+			return stage_director.render_video(arguments, source)
 		"list_character_catalog":
 			if character_engine == null:
 				return {"ok": false, "error": "CharacterEngine is not initialized."}

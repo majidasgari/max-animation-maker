@@ -200,7 +200,7 @@ func _handle_json_rpc(rpc: Dictionary) -> Dictionary:
 			request_handled.emit(method, true)
 			return _rpc_ok(rpc_id, {})
 		"tools/list":
-			var tools := tool_registry.get_mcp_tools() if tool_registry != null else []
+			var tools := tool_registry.get_all_mcp_tools() if tool_registry != null else []
 			request_handled.emit(method, true)
 			return _rpc_ok(rpc_id, {"tools": tools})
 		"tools/call":

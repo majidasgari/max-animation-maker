@@ -7,6 +7,10 @@ const SHOTS := ["wide", "medium", "close_up", "over_the_shoulder", "two_shot"]
 const CAMERA_MOVEMENTS := ["static", "slow_dolly_in", "slow_dolly_out", "pan"]
 const EXPRESSIONS := ["neutral", "happy", "sad", "angry", "surprised", "serious"]
 const LIGHTING_PRESETS := ["morning", "sunset", "night"]
+const DIALOGUE_EMOTIONS := ["neutral", "cheerful", "sad", "angry", "surprised", "serious"]
+const DIALOGUE_MAX_CHARS := 2000
+const MUSIC_DEFAULTS := {"asset": "", "volume": 0.35}
+const MUSIC_ALLOWED_ROOTS := ["res://assets/audio/", "user://audio_cache/"]
 
 const WALKABLE_KINDS := ["doorway", "stand", "sit", "lean_surface"]
 
@@ -232,6 +236,266 @@ static func set_camera_shot(
 	}
 
 
+static func ensure_optional_defaults(project: Dictionary) -> Dictionary:
+	if not (project.get("music", null) is Dictionary):
+		project["music"] = MUSIC_DEFAULTS.duplicate(true)
+	else:
+		var music: Dictionary = project["music"]
+		if not music.has("asset"):
+			music["asset"] = ""
+		if not music.has("volume"):
+			music["volume"] = 0.35
+	return project
+
+
+static func set_dialogue(project: Dictionary, patch: Dictionary, location_dict: Dictionary) -> Dictionary:
+	if not (patch is Dictionary):
+		return _err("Dialogue patch must be a dictionary.")
+	var beat_id := str(patch.get("beat_id", patch.get("id", ""))).strip_edges()
+	if beat_id.is_empty():
+		return _err("Parameter 'beat_id' is required.", _beat_ids(project))
+	if not (project.get("beats", []) is Array):
+		return _err("Project beats must be an array.")
+	var beats: Array = (project.get("beats", []) as Array).duplicate(true)
+	var beat_index := -1
+	var beat_ids := _beat_ids(project)
+	for i in range(beats.size()):
+		if beats[i] is Dictionary and str(beats[i].get("id", "")) == beat_id:
+			beat_index = i
+			break
+	if beat_index < 0:
+		return _err("Unknown beat_id '%s'. Valid: %s" % [beat_id, ", ".join(beat_ids)], beat_ids)
+	var beat: Dictionary = beats[beat_index]
+	var cast: Array = project.get("cast", []) if project.get("cast", []) is Array else []
+	var actor_ids := _actor_ids_from_cast(cast)
+	var previous: Dictionary = beat.get("dialogue", {}) if beat.get("dialogue", null) is Dictionary else {}
+	var merged: Dictionary = previous.duplicate(true)
+	for key in ["actor_id", "text", "emotion", "audio_cache_path", "voice_id", "speed", "pitch"]:
+		if patch.has(key):
+			merged[key] = patch.get(key)
+
+	var actor_id := str(merged.get("actor_id", "")).strip_edges()
+	if actor_id.is_empty():
+		return _err("Dialogue 'actor_id' is required. Valid actor_ids: %s" % ", ".join(actor_ids), actor_ids)
+	if actor_id not in actor_ids:
+		return _err(
+			"Dialogue actor_id '%s' is not in the cast. Valid actor_ids: %s" % [actor_id, ", ".join(actor_ids)],
+			actor_ids
+		)
+	if not (merged.get("text") is String):
+		return _err("Dialogue 'text' is required and must be a string.")
+	var text := str(merged.get("text", ""))
+	if text.strip_edges().is_empty():
+		return _err("Dialogue 'text' must be a non-empty string.")
+	if text.length() > DIALOGUE_MAX_CHARS:
+		return _err(
+			"Dialogue 'text' is too long (%d characters). Maximum: %d." % [text.length(), DIALOGUE_MAX_CHARS],
+			[DIALOGUE_MAX_CHARS]
+		)
+	var emotion := str(merged.get("emotion", "neutral")).strip_edges()
+	if emotion.is_empty():
+		emotion = "neutral"
+	if emotion not in DIALOGUE_EMOTIONS:
+		return _err(
+			"Invalid dialogue emotion '%s'. Valid: %s" % [emotion, ", ".join(DIALOGUE_EMOTIONS)],
+			DIALOGUE_EMOTIONS
+		)
+	merged["emotion"] = emotion
+
+	if merged.has("audio_cache_path"):
+		if not (merged.get("audio_cache_path") is String):
+			return _err("Dialogue 'audio_cache_path' must be a string.")
+		var raw_path := str(merged.get("audio_cache_path", "")).strip_edges()
+		if not raw_path.is_empty():
+			var serializer := ProjectSerializer.new()
+			var path_ok := false
+			if raw_path.begins_with("res://") or raw_path.begins_with("user://"):
+				path_ok = serializer.is_safe_path(raw_path, PackedStringArray(MUSIC_ALLOWED_ROOTS))
+			else:
+				# Schema-compatible project-relative cache paths (e.g. "audio/beat_02.wav")
+				# are allowed only when they are safe and cannot escape the project.
+				path_ok = not raw_path.begins_with("/") and serializer.is_safe_path(raw_path)
+			if not path_ok:
+				return _err(
+					"Dialogue audio_cache_path must stay under user://audio_cache/, res://assets/audio/, or a safe project-relative audio path: %s" % raw_path,
+					MUSIC_ALLOWED_ROOTS
+				)
+			merged["audio_cache_path"] = raw_path
+		else:
+			merged["audio_cache_path"] = ""
+	merged["actor_id"] = actor_id
+	merged["text"] = text
+	if merged.has("voice_id"):
+		merged["voice_id"] = str(merged.get("voice_id", ""))
+	if merged.has("speed"):
+		if not _is_number(merged.get("speed")):
+			return _err("Dialogue 'speed' must be a number in [0.25, 4].")
+		merged["speed"] = clampf(float(merged.get("speed")), 0.25, 4.0)
+	if merged.has("pitch"):
+		if not _is_number(merged.get("pitch")):
+			return _err("Dialogue 'pitch' must be a number in [0, 99].", [0, 99])
+		merged["pitch"] = clampf(float(merged.get("pitch")), 0.0, 99.0)
+
+	# The location parameter is accepted for signature parity with other timeline helpers;
+	# dialogue does not depend on anchor geometry, only on cast membership.
+	var _unused_location: Dictionary = location_dict
+	beat["dialogue"] = merged
+	beats[beat_index] = beat
+	project["beats"] = beats
+	return {
+		"ok": true,
+		"error": "",
+		"valid_values": [],
+		"data": {"beat_id": beat_id, "beat": beat.duplicate(true)},
+	}
+
+
+static func reorder_or_delete(
+	project: Dictionary,
+	beat_id: String,
+	operation: String,
+	new_index: int = -1
+) -> Dictionary:
+	var operations := ["delete", "move_up", "move_down", "move_to"]
+	if operation not in operations:
+		return _err(
+			"Invalid operation '%s'. Valid: %s" % [operation, ", ".join(operations)],
+			operations
+		)
+	var beat_ids := _beat_ids(project)
+	if not (project.get("beats", []) is Array):
+		return _err("Project beats must be an array.")
+	var beats: Array = (project.get("beats", []) as Array).duplicate(true)
+	var index := beat_ids.find(beat_id)
+	if index < 0:
+		var valid: Array = beat_ids.duplicate()
+		valid.append_array(operations)
+		return _err("Unknown beat_id '%s'. Valid: %s" % [beat_id, ", ".join(beat_ids)], valid)
+	var out_index := index
+	match operation:
+		"delete":
+			beats.remove_at(index)
+			out_index = -1
+		"move_up":
+			if index > 0:
+				var tmp: Variant = beats[index - 1]
+				beats[index - 1] = beats[index]
+				beats[index] = tmp
+				out_index = index - 1
+		"move_down":
+			if index < beats.size() - 1:
+				var tmp2: Variant = beats[index + 1]
+				beats[index + 1] = beats[index]
+				beats[index] = tmp2
+				out_index = index + 1
+		"move_to":
+			var valid_range: Array = []
+			for i in range(beats.size()):
+				valid_range.append(i)
+			if new_index < 0 or new_index >= beats.size():
+				return _err(
+					"new_index %d is out of range 0..%d." % [new_index, beats.size() - 1],
+					valid_range
+				)
+			if new_index != index:
+				var moved: Variant = beats[index]
+				beats.remove_at(index)
+				beats.insert(new_index, moved)
+				out_index = new_index
+	project["beats"] = beats
+	return {
+		"ok": true,
+		"error": "",
+		"valid_values": [],
+		"data": {
+			"beat_id": beat_id,
+			"operation": operation,
+			"index": out_index,
+			"beat_ids": _beat_ids(project),
+		},
+	}
+
+
+static func set_actor_anchor(project: Dictionary, actor_id: String, anchor_id: String, location: Dictionary) -> Dictionary:
+	var cast: Array = project.get("cast", []) if project.get("cast", []) is Array else []
+	var cast_res := _validate_cast(cast, location)
+	if not bool(cast_res.get("ok", false)):
+		return cast_res
+	var actor_ids := _actor_ids_from_cast(cast)
+	var walkable_ids := _walkable_anchor_ids(location)
+	if actor_id not in actor_ids:
+		return _err(
+			"Unknown actor_id '%s'. Valid actor_ids: %s" % [actor_id, ", ".join(actor_ids)],
+			actor_ids
+		)
+	var anchor := _find_anchor(location, anchor_id)
+	if anchor.is_empty():
+		return _err(
+			"Unknown anchor_id '%s'. Valid walkable anchors: %s" % [anchor_id, ", ".join(walkable_ids)],
+			walkable_ids
+		)
+	if not AnchorSystem.is_walkable_kind(str(anchor.get("kind", ""))):
+		return _err(
+			"Anchor '%s' is not walkable (kind=%s). Valid walkable anchors: %s" % [
+				anchor_id, str(anchor.get("kind", "")), ", ".join(walkable_ids)
+			],
+			walkable_ids
+		)
+	var updated_cast: Array = cast.duplicate(true)
+	for entry in updated_cast:
+		if entry is Dictionary and str(entry.get("actor_id", "")) == actor_id:
+			entry["spawn_anchor"] = anchor_id
+	project["cast"] = updated_cast
+	return {
+		"ok": true,
+		"error": "",
+		"valid_values": [],
+		"data": {"actor_id": actor_id, "anchor_id": anchor_id, "cast": updated_cast.duplicate(true)},
+	}
+
+
+static func set_music(project: Dictionary, patch: Dictionary) -> Dictionary:
+	if not (patch is Dictionary):
+		return _err("Music patch must be a dictionary.")
+	var current: Dictionary = project.get("music", {}).duplicate(true) if project.get("music", null) is Dictionary else MUSIC_DEFAULTS.duplicate(true)
+	if not current.has("asset"):
+		current["asset"] = ""
+	if not current.has("volume"):
+		current["volume"] = 0.35
+	for key in ["asset", "volume"]:
+		if patch.has(key):
+			current[key] = patch.get(key)
+	var asset := str(current.get("asset", "")).strip_edges()
+	if asset.is_empty():
+		current["asset"] = ""
+	else:
+		if not (current.get("asset") is String):
+			return _err("Music 'asset' must be a string path.")
+		var allowed := PackedStringArray(MUSIC_ALLOWED_ROOTS)
+		if not ProjectSerializer.new().is_safe_path(asset, allowed):
+			return _err(
+				"Music asset must stay under res://assets/audio/ or user://audio_cache/: %s" % asset,
+				MUSIC_ALLOWED_ROOTS
+			)
+		if not FileAccess.file_exists(asset):
+			return _err("Music asset file not found: %s" % asset, MUSIC_ALLOWED_ROOTS)
+		current["asset"] = asset
+	if not _is_number(current.get("volume")):
+		return _err("Music 'volume' must be a number in [0, 1].", [0.0, 1.0])
+	var volume := float(current.get("volume"))
+	if volume < 0.0 or volume > 1.0:
+		return _err("Music 'volume' must be a number in [0, 1].", [0.0, 1.0])
+	current["volume"] = volume
+	project["music"] = current
+	return {
+		"ok": true,
+		"error": "",
+		"valid_values": [],
+		"data": {"music": current.duplicate(true)},
+	}
+
+
+
 static func build_scene_summary(project: Dictionary, location_dict: Dictionary, occupancy: Dictionary = {}) -> String:
 	var location_id := str(project.get("location_id", "")).strip_edges()
 	var location: Dictionary = location_dict if not location_dict.is_empty() else {}
@@ -288,15 +552,26 @@ static func build_scene_summary(project: Dictionary, location_dict: Dictionary, 
 		var camera: Dictionary = beat.get("camera", {}) if beat.get("camera", {}) is Dictionary else {}
 		var actions: Array = beat.get("actions", []) if beat.get("actions", []) is Array else []
 		var title := str(beat.get("title", "")).strip_edges()
-		beat_parts.append(
-			"%s '%s' %.1fs %s/%d actions" % [
-				str(beat.get("id", "?")),
-				title if not title.is_empty() else "(untitled)",
-				float(beat.get("duration_sec", 0.0)),
-				str(camera.get("shot", "?")),
-				actions.size(),
+		var beat_line := "%s '%s' %.1fs %s/%d actions" % [
+			str(beat.get("id", "?")),
+			title if not title.is_empty() else "(untitled)",
+			float(beat.get("duration_sec", 0.0)),
+			str(camera.get("shot", "?")),
+			actions.size(),
+		]
+		var dialogue: Variant = beat.get("dialogue", null)
+		if dialogue is Dictionary:
+			var dlg_text := str(dialogue.get("text", "")).replace("\n", " ").strip_edges()
+			if dlg_text.length() > 40:
+				dlg_text = dlg_text.substr(0, 40) + "…"
+			var voice_path := str(dialogue.get("audio_cache_path", "")).strip_edges()
+			var voice_ok := not voice_path.is_empty() and (FileAccess.file_exists(voice_path) or ResourceLoader.exists(voice_path))
+			beat_line += " | dlg: %s \"%s\" [voice %s]" % [
+				str(dialogue.get("actor_id", "?")),
+				dlg_text,
+				"ok" if voice_ok else "missing",
 			]
-		)
+		beat_parts.append(beat_line)
 	lines.append("Beats (%d): %s" % [beats.size(), "none" if beat_parts.is_empty() else "; ".join(beat_parts)])
 	return "\n".join(lines)
 
@@ -511,6 +786,16 @@ static func _find_anchor(location: Dictionary, anchor_id: String) -> Dictionary:
 			if anchor is Dictionary and str(anchor.get("id", "")) == anchor_id:
 				return anchor
 	return {}
+
+
+static func _beat_ids(project: Dictionary) -> Array:
+	var ids: Array = []
+	var beats: Variant = project.get("beats", [])
+	if beats is Array:
+		for beat in beats:
+			if beat is Dictionary:
+				ids.append(str(beat.get("id", "")))
+	return ids
 
 
 static func _actor_ids_from_cast(cast: Array) -> Array:

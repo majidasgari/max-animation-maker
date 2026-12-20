@@ -48,6 +48,7 @@ func create_default_project(project_name: String = "Untitled Studio Project") ->
 		"lighting_preset": "studio_default",
 		"cast": [],
 		"beats": [],
+		"music": {"asset": "", "volume": 0.35},
 	}
 
 

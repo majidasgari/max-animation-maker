@@ -13,6 +13,9 @@ const ALLOWED_TOOLS := [
 	"setup_scene",
 	"add_or_update_beat",
 	"set_camera_shot",
+	"add_dialogue",
+	"reorder_or_delete_beat",
+	"render_video",
 ]
 
 var auth_token: String = ""

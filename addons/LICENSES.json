@@ -57,6 +57,29 @@
       "license": "CC0-1.0",
       "source": "procedural, max-animation-maker",
       "notes": "25 in-house procedural humanoid clips mapped to 27 semantic actions; see assets/animations/CREDITS.md."
+    },
+    {
+      "name": "Starter Ambient Loop (ambient_loop.wav)",
+      "path": "assets/audio/ambient_loop.wav",
+      "license": "CC0-1.0",
+      "source": "procedural, max-animation-maker",
+      "notes": "10s seamless 22050Hz mono 16-bit loop generated in-house by tools/generate_starter_audio.gd; see assets/audio/CREDITS.md."
+    }
+  ],
+  "external_binaries": [
+    {
+      "name": "FFmpeg",
+      "path": "tools/ffmpeg/ffmpeg (bundled) or system ffmpeg",
+      "license": "LGPL-2.1-or-later / GPL-2.0-or-later (build-dependent)",
+      "source": "https://ffmpeg.org/",
+      "notes": "Separate executable used for MP4 muxing/encoding. Never linked into the Godot application; invoked via OS.execute/OS.execute_with_pipe."
+    },
+    {
+      "name": "espeak-ng",
+      "path": "system binary espeak-ng (default local TTS backend)",
+      "license": "GPL-3.0-or-later",
+      "source": "https://github.com/espeak-ng/espeak-ng",
+      "notes": "Separate executable invoked synchronously by AudioTTSManager; never linked into the application. Users may instead configure piper or the optional OpenAI-compatible audio speech API."
     }
   ]
 }

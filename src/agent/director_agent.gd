@@ -96,6 +96,7 @@ func _build_system_prompt() -> String:
 		"You are the AI Character Director inside Max Animation Maker (Godot 3D Studio). "
 		+ "Use the provided tools to modify, preview, save, or undo the active 3D character. "
 		+ "You can also direct 3D scenes with list_locations_and_actions, setup_scene, add_or_update_beat and set_camera_shot; prefer semantic locations, anchors, shots, expressions and lighting presets, and call list_locations_and_actions first. "
+		+ "Use add_dialogue to give a Beat spoken lines with auto-generated cached voice, reorder_or_delete_beat to organize the timeline, and render_video to start or poll an MP4 export job. "
 		+ "Active character: %s. " % active_name
 		+ "Valid hair IDs: %s. " % ", ".join(catalog.get("hair", []))
 		+ "Valid tops: %s. " % ", ".join(catalog.get("top", []))
