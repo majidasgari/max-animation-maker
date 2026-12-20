@@ -1,0 +1,109 @@
+class_name DirectorAgent
+extends Node
+## Character Studio AI Director loop calling MCPToolRegistry tools via OpenAI-Compatible API.
+
+signal assistant_reply(text: String, tool_logs: Array[String])
+signal agent_error(error_text: String)
+signal busy_changed(is_busy: bool)
+signal cost_updated(usage: Dictionary)
+
+var llm_client: OpenAICompatibleLLMClient
+var tool_registry: MCPToolRegistry
+var character_engine: CharacterEngine
+var _messages: Array[Dictionary] = []
+var _is_busy: bool = false
+
+
+func configure(p_client: OpenAICompatibleLLMClient, p_registry: MCPToolRegistry, p_engine: CharacterEngine) -> void:
+	llm_client = p_client
+	tool_registry = p_registry
+	character_engine = p_engine
+	if llm_client != null and not llm_client.usage_updated.is_connected(_on_usage_updated):
+		llm_client.usage_updated.connect(_on_usage_updated)
+
+
+func clear_history() -> void:
+	_messages.clear()
+
+
+func send_user_message(user_text: String) -> void:
+	if _is_busy:
+		agent_error.emit("Please wait for the current AI request to finish.")
+		return
+	var trimmed := user_text.strip_edges()
+	if trimmed.is_empty():
+		return
+	if llm_client == null or not llm_client.is_configured():
+		agent_error.emit("Configure your Flash LLM API Key, Base URL, and Model in Settings first.")
+		return
+
+	_is_busy = true
+	busy_changed.emit(true)
+
+	if _messages.is_empty():
+		_messages.append({"role": "system", "content": _build_system_prompt()})
+
+	_messages.append({"role": "user", "content": trimmed})
+	var tools := tool_registry.get_openai_tools() if tool_registry != null else []
+	var tool_logs: Array[String] = []
+
+	for _round in range(4):
+		var resp := await llm_client.chat_completion(_messages, tools)
+		if not bool(resp.get("ok", false)):
+			_is_busy = false
+			busy_changed.emit(false)
+			agent_error.emit(str(resp.get("error", "LLM request failed.")))
+			return
+
+		var msg: Dictionary = resp.get("message", {})
+		_messages.append(msg)
+
+		var tool_calls: Array = msg.get("tool_calls", []) if msg.get("tool_calls", []) is Array else []
+		if tool_calls.is_empty():
+			var final_text := str(msg.get("content", "")).strip_edges()
+			if final_text.is_empty():
+				final_text = "Done."
+			_is_busy = false
+			busy_changed.emit(false)
+			assistant_reply.emit(final_text, tool_logs)
+			return
+
+		for tc in tool_calls:
+			var tc_id := str(tc.get("id", ""))
+			var fn: Dictionary = tc.get("function", {}) if tc.get("function", {}) is Dictionary else {}
+			var fname := str(fn.get("name", ""))
+			var raw_args := str(fn.get("arguments", "{}"))
+			var parsed_args = JSON.parse_string(raw_args)
+			var args: Dictionary = parsed_args if parsed_args is Dictionary else {}
+			var tool_res := tool_registry.call_tool(fname, args, "chat_ai")
+			var ok_mark := "✓" if bool(tool_res.get("ok", false)) else "✗"
+			tool_logs.append("%s %s" % [ok_mark, fname])
+			_messages.append({
+				"role": "tool",
+				"tool_call_id": tc_id,
+				"content": JSON.stringify(tool_res),
+			})
+
+	_is_busy = false
+	busy_changed.emit(false)
+	assistant_reply.emit("Updated character using studio tools.", tool_logs)
+
+
+func _build_system_prompt() -> String:
+	var catalog := character_engine.get_catalog() if character_engine != null else {}
+	var active_name := str(character_engine.active_recipe.get("name", "Sara")) if character_engine != null else "Sara"
+	return (
+		"You are the AI Character Director inside Max Animation Maker (Godot 3D Studio). "
+		+ "Use the provided tools to modify, preview, save, or undo the active 3D character. "
+		+ "Active character: %s. " % active_name
+		+ "Valid hair IDs: %s. " % ", ".join(catalog.get("hair", []))
+		+ "Valid tops: %s. " % ", ".join(catalog.get("top", []))
+		+ "Valid bottoms: %s. " % ", ".join(catalog.get("bottom", []))
+		+ "Valid shoes: %s. " % ", ".join(catalog.get("shoes", []))
+		+ "Valid hats: %s. " % ", ".join(catalog.get("hat", []))
+		+ "Reply concisely in the user's language after applying tool calls."
+	)
+
+
+func _on_usage_updated(usage: Dictionary) -> void:
+	cost_updated.emit(usage)

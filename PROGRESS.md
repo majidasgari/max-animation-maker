@@ -26,16 +26,21 @@
 - [x] نصب و تأیید `V-Sekai/godot-vrm` + `Godot-MToon-Shader`
 - [x] پیاده‌سازی اسکلت `src/core/` (`studio_command.gd`، `command_bus.gd`، `undo_redo_manager.gd`، `project_serializer.gd`، `studio_core.gd`)
 - [x] ۲ صحنهٔ دودتست (`Humanizer` + `VRM`) در `src/ui/phase0/` و تست‌های هدلس (`test_command_bus.gd`، `test_project_serializer.gd`، `test_phase0_humanizer.gd`، `test_phase0_vrm_runtime.gd`)
-- [ ] تأیید نهایی `Go / No-Go` توسط کاربر روی اجرای زندهٔ دسکتاپ
+- [x] تأیید نهایی `Go / No-Go` توسط کاربر روی اجرای زندهٔ دسکتاپ (تأیید ورود به فاز ۱ همراه با ارتقای کامل رابط کاربری به تم مدرن)
 
 **یادداشت فنی فاز ۰ (`Godot 4.7.2`):**
 - در `addons/humanizer/scripts/resources/human_config.gd` (خطوط ۷۴–۷۸)، دسترسی مستقیم `texture_overlays.albedo` روی دیکشنری تایپ‌شده `Dictionary[String, HumanizerOverlay]` هنگام نبود کلید `albedo` در `Godot 4.7.2` خطای زمان اجرا می‌داد؛ با بررسی `has("albedo")` ایمن‌سازی شد.
 - نمونهٔ `Godette_vrm_v4.vrm` با مجوز `CC-BY-3.0` صرفاً برای دودتست رانتایم `VRM` در فاز ۰ اضافه شد و در `addons/LICENSES.json` ثبت گردید.
 
 ### فاز ۱: اپلیکیشن مستقل `Character Studio` (سبک `BG3`) + `MCP` و مدل `Flash`
-- [ ] پیاده‌سازی `Character Engine` (`humanizer_adapter.gd`، `vrm_adapter.gd`، ذخیره/بازیابی `*.char.json`)
-- [ ] رابط کاربری `Character Studio` (تب‌ها، دوربین، ۵ حرکت، ۵ احساس چهره، `Undo/Redo`)
-- [ ] سرور محلی `MCP` (`127.0.0.1`) + پل `stdio` + کلاینت `OpenAI-Compatible` و پنل چت داخلی
+- [x] طراحی تم تیرهٔ مدرن استودیویی (`src/ui/theme/studio_theme.gd`) و آیکون‌های برداری محلی (`assets/icons/*.svg`)
+- [x] پیاده‌سازی `Character Engine` (`src/character/`: `recipe_schema.gd`، `humanizer_adapter.gd`، `vrm_adapter.gd`، `rig_normalizer.gd`، `character_engine.gd`) و ۴ کاراکتر پیش‌فرض در `assets/starter_characters/`
+- [x] رابط کاربری `Character Studio` (۶ تب دسته‌بندی با آکاردئون‌های تاشو و جست‌وجوی مو/لباس، ۵ پیش‌تنظیم اندام زن/مرد، ۶۳ اسلایدر بدن و صورت، مردمک چشم + اسلایدر `Pupil Size`، ۲۸ مدل مو و بیش از ۸۰ لباس/پیراهن/کفش/عینک/اکسسوری `CC0`، دوربین نرم، ۵ حرکت، ۵ احساس چهره، گالری، `Randomize`، `Undo/Redo` و ایمپورت `.vrm`/`.glb`)
+- [x] سرور محلی `MCP` (`127.0.0.1`، ۵ ابزار معنایی، `MCPResources`، `MCPSecurityGuard`) + پل `stdio` (`tools/mcp_stdio_bridge/bridge.py`) + کلاینت `OpenAI-Compatible` و پنل چت داخلی با شمارندهٔ هزینه
+- [x] تست‌های خودکار `test_character_engine.gd` و `test_mcp_server.gd`
+
+**یادداشت فنی فاز ۱:**
+- در `addons/humanizer/scripts/resources/humanizer_material.gd` پشتیبانی از بافت‌های توکار (`::`) بسته‌های `CC0` و در `addons/humanizer/scripts/services/viewport_textures.gd` محافظت `headless` برای جلوگیری از قفل شدن `frame_post_draw` در تست‌های خودکار اضافه شد.
 
 ### فاز ۲: لندمارک‌های پیش‌فرض + موتور کارگردانی معنایی با `MCP`
 - [ ] بسته‌ی لندمارک‌های `CC0` با `NavMesh` و `Semantic Anchors`

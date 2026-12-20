@@ -75,7 +75,10 @@ func generate_material_3D(material:StandardMaterial3D,mesh_arrays:Array):
 			#use the base texture if possible, dont want to have a bunch of copies in memory
 			if texture_overlays[texture_name] is HumanizerOverlayImage:
 				var overlay = texture_overlays[texture_name]
-				material[texture_name+"_texture"] = load(full_texture_path(overlay.path,true))
+				if overlay.path.contains("::"):
+					material[texture_name + "_texture"] = base_mat[texture_name + "_texture"]
+				else:
+					material[texture_name + "_texture"] = load(full_texture_path(overlay.path, true))
 				if texture_name == "albedo":
 					material.albedo_color = overlay.color
 			else:

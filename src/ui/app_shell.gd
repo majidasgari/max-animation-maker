@@ -1,108 +1,331 @@
 extends Control
-## Unified Phase 0 Showcase Shell switching between Humanizer and VRM smoke tests.
+## Main Studio Application Shell wiring StudioCore, CharacterEngine, MCPHttpServer, DirectorAgent & UI.
 
-const HUMANIZER_SCENE := preload("res://src/ui/phase0/humanizer_smoke_test.tscn")
-const VRM_SCENE := preload("res://src/ui/phase0/vrm_smoke_test.tscn")
+const CHARACTER_STUDIO_SCENE := preload("res://src/ui/character_studio/character_studio.tscn")
+const CHAT_SIDEBAR_SCENE := preload("res://src/ui/chat_sidebar/chat_sidebar.tscn")
 
-var _core: StudioCore = StudioCore.new()
+var _core: StudioCore
+var _char_engine: CharacterEngine
+var _mcp_guard: MCPSecurityGuard
+var _mcp_registry: MCPToolRegistry
+var _mcp_resources: MCPResources
+var _mcp_server: MCPHttpServer
+var _llm_client: OpenAICompatibleLLMClient
+var _director_agent: DirectorAgent
+
+var _char_studio: Control
+var _chat_sidebar: Control
+
+var _undo_btn: Button
+var _redo_btn: Button
+var _chat_toggle_btn: Button
+var _mcp_status_label: Label
 var _fps_label: Label
-var _renderer_label: Label
-var _history_label: Label
-var _tab_humanizer_btn: Button
-var _tab_vrm_btn: Button
-var _content_host: Control
-var _humanizer_view: Control
-var _vrm_view: Control
+var _file_dialog: FileDialog
+var _settings_dialog: AcceptDialog
+
+var _url_input: LineEdit
+var _key_input: LineEdit
+var _model_input: LineEdit
+var _port_input: LineEdit
+var _token_input: LineEdit
 
 
 func _ready() -> void:
-	_build_shell_ui()
-	_core.command_bus.get_history().history_changed.connect(_on_history_changed)
-	_switch_to_humanizer()
+	theme = StudioTheme.build_theme()
+	_init_backend()
+	_build_ui()
+	_wire_signals()
+	_start_mcp_server()
+	get_tree().root.files_dropped.connect(_on_files_dropped)
 
 
 func _process(_delta: float) -> void:
 	if _fps_label != null:
-		_fps_label.text = "FPS: %d" % Engine.get_frames_per_second()
+		_fps_label.text = "%d FPS" % Engine.get_frames_per_second()
 
 
-func _build_shell_ui() -> void:
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey:
+		var k := event as InputEventKey
+		if k.pressed and not k.echo and k.ctrl_pressed:
+			if k.keycode == KEY_Z and k.shift_pressed:
+				_core.command_bus.redo()
+				get_viewport().set_input_as_handled()
+			elif k.keycode == KEY_Z:
+				_core.command_bus.undo()
+				get_viewport().set_input_as_handled()
+			elif k.keycode == KEY_Y:
+				_core.command_bus.redo()
+				get_viewport().set_input_as_handled()
+			elif k.keycode == KEY_S:
+				_save_current_character()
+				get_viewport().set_input_as_handled()
+
+
+func _init_backend() -> void:
+	_core = StudioCore.new()
+	_char_engine = CharacterEngine.new(_core)
+
+	_llm_client = OpenAICompatibleLLMClient.new()
+	_llm_client.name = "LLMClient"
+	add_child(_llm_client)
+
+	_mcp_guard = MCPSecurityGuard.new()
+	_mcp_registry = MCPToolRegistry.new(_char_engine, _mcp_guard)
+	_mcp_resources = MCPResources.new(_char_engine)
+	_mcp_resources.cost_tracker = Callable(_llm_client, "get_usage_summary")
+
+	_mcp_server = MCPHttpServer.new()
+	_mcp_server.name = "MCPHttpServer"
+	add_child(_mcp_server)
+	_mcp_server.configure(_mcp_registry, _mcp_resources, _mcp_guard, 18765)
+
+	_director_agent = DirectorAgent.new()
+	_director_agent.name = "DirectorAgent"
+	add_child(_director_agent)
+	_director_agent.configure(_llm_client, _mcp_registry, _char_engine)
+
+
+func _build_ui() -> void:
+	var bg := ColorRect.new()
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.color = StudioTheme.BG_CANVAS
+	add_child(bg)
+
 	var root_vbox := VBoxContainer.new()
 	root_vbox.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root_vbox.add_theme_constant_override("separation", 0)
 	add_child(root_vbox)
 
+	# ── Sleek 52px Top Studio Bar ──
 	var header := PanelContainer.new()
+	header.custom_minimum_size = Vector2(0, 52)
+	header.add_theme_stylebox_override("panel", StudioTheme.make_header_style())
 	root_vbox.add_child(header)
 
 	var hbox := HBoxContainer.new()
-	hbox.add_theme_constant_override("separation", 12)
+	hbox.add_theme_constant_override("separation", 10)
 	header.add_child(hbox)
 
+	var brand_icon := TextureRect.new()
+	brand_icon.texture = load("res://icon.svg")
+	brand_icon.custom_minimum_size = Vector2(26, 26)
+	brand_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	brand_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	hbox.add_child(brand_icon)
+
 	var title := Label.new()
-	title.text = "Max Animation Maker — Phase 0"
-	title.add_theme_font_size_override("font_size", 16)
+	title.text = "Max Animation Maker"
+	title.add_theme_font_size_override("font_size", 15)
 	hbox.add_child(title)
 
-	_tab_humanizer_btn = Button.new()
-	_tab_humanizer_btn.text = "1. Humanizer (Parametric + Walk)"
-	_tab_humanizer_btn.toggle_mode = true
-	_tab_humanizer_btn.pressed.connect(_switch_to_humanizer)
-	hbox.add_child(_tab_humanizer_btn)
+	var phase_badge := PanelContainer.new()
+	phase_badge.add_theme_stylebox_override("panel", StudioTheme.make_badge_style(StudioTheme.GOLD))
+	hbox.add_child(phase_badge)
+	var phase_lbl := Label.new()
+	phase_lbl.text = "Character Studio"
+	phase_lbl.add_theme_font_size_override("font_size", 11)
+	phase_lbl.add_theme_color_override("font_color", StudioTheme.GOLD)
+	phase_badge.add_child(phase_lbl)
 
-	_tab_vrm_btn = Button.new()
-	_tab_vrm_btn.text = "2. VRM (Runtime + BlendShapes)"
-	_tab_vrm_btn.toggle_mode = true
-	_tab_vrm_btn.pressed.connect(_switch_to_vrm)
-	hbox.add_child(_tab_vrm_btn)
+	hbox.add_child(VSeparator.new())
+
+	var rand_btn := Button.new()
+	rand_btn.text = "Randomize"
+	rand_btn.icon = load("res://assets/icons/dice.svg")
+	rand_btn.pressed.connect(func() -> void: _char_engine.randomize_character())
+	hbox.add_child(rand_btn)
+
+	_undo_btn = Button.new()
+	_undo_btn.text = "Undo"
+	_undo_btn.icon = load("res://assets/icons/undo.svg")
+	_undo_btn.disabled = true
+	_undo_btn.pressed.connect(func() -> void: _core.command_bus.undo())
+	hbox.add_child(_undo_btn)
+
+	_redo_btn = Button.new()
+	_redo_btn.text = "Redo"
+	_redo_btn.icon = load("res://assets/icons/redo.svg")
+	_redo_btn.disabled = true
+	_redo_btn.pressed.connect(func() -> void: _core.command_bus.redo())
+	hbox.add_child(_redo_btn)
+
+	var save_btn := Button.new()
+	save_btn.text = "Save"
+	save_btn.icon = load("res://assets/icons/save.svg")
+	save_btn.add_theme_stylebox_override("normal", StudioTheme.make_primary_button_style())
+	save_btn.pressed.connect(_save_current_character)
+	hbox.add_child(save_btn)
+
+	var import_btn := Button.new()
+	import_btn.text = "Import .VRM/.GLB"
+	import_btn.icon = load("res://assets/icons/import.svg")
+	import_btn.pressed.connect(_open_import_dialog)
+	hbox.add_child(import_btn)
 
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hbox.add_child(spacer)
 
-	_history_label = Label.new()
-	_history_label.text = "Undo: 0 | Redo: 0"
-	hbox.add_child(_history_label)
+	# Status Pills
+	var mcp_badge := PanelContainer.new()
+	mcp_badge.add_theme_stylebox_override("panel", StudioTheme.make_badge_style(StudioTheme.SUCCESS))
+	hbox.add_child(mcp_badge)
+	_mcp_status_label = Label.new()
+	_mcp_status_label.text = "MCP: Starting..."
+	_mcp_status_label.add_theme_font_size_override("font_size", 11)
+	_mcp_status_label.add_theme_color_override("font_color", StudioTheme.SUCCESS)
+	mcp_badge.add_child(_mcp_status_label)
 
-	_renderer_label = Label.new()
-	_renderer_label.text = "Renderer: %s" % str(ProjectSettings.get_setting("rendering/renderer/rendering_method", "mobile"))
-	hbox.add_child(_renderer_label)
+	var rend_badge := PanelContainer.new()
+	rend_badge.add_theme_stylebox_override("panel", StudioTheme.make_box(StudioTheme.BG_CARD, StudioTheme.BORDER_SUBTLE, 12, 1, 8, 3))
+	hbox.add_child(rend_badge)
+	var rend_lbl := Label.new()
+	rend_lbl.text = str(ProjectSettings.get_setting("rendering/renderer/rendering_method", "mobile")).capitalize()
+	rend_lbl.add_theme_font_size_override("font_size", 11)
+	rend_lbl.add_theme_color_override("font_color", StudioTheme.TEXT_SECONDARY)
+	rend_badge.add_child(rend_lbl)
 
+	var fps_badge := PanelContainer.new()
+	fps_badge.add_theme_stylebox_override("panel", StudioTheme.make_box(StudioTheme.BG_CARD, StudioTheme.BORDER_SUBTLE, 12, 1, 8, 3))
+	hbox.add_child(fps_badge)
 	_fps_label = Label.new()
-	_fps_label.text = "FPS: --"
-	hbox.add_child(_fps_label)
+	_fps_label.text = "-- FPS"
+	_fps_label.add_theme_font_size_override("font_size", 11)
+	_fps_label.add_theme_color_override("font_color", StudioTheme.TEXT_SECONDARY)
+	fps_badge.add_child(_fps_label)
 
-	_content_host = Control.new()
-	_content_host.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_content_host.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	root_vbox.add_child(_content_host)
+	_chat_toggle_btn = Button.new()
+	_chat_toggle_btn.text = "AI Chat"
+	_chat_toggle_btn.icon = load("res://assets/icons/chat.svg")
+	StudioTheme.apply_pill_state(_chat_toggle_btn, true)
+	_chat_toggle_btn.pressed.connect(_toggle_chat_sidebar)
+	hbox.add_child(_chat_toggle_btn)
+
+	var settings_btn := Button.new()
+	settings_btn.icon = load("res://assets/icons/settings.svg")
+	settings_btn.tooltip_text = "API & MCP Settings"
+	settings_btn.pressed.connect(_open_settings_dialog)
+	hbox.add_child(settings_btn)
+
+	# ── Main Workspace Body ──
+	var body_hbox := HBoxContainer.new()
+	body_hbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body_hbox.add_theme_constant_override("separation", 0)
+	root_vbox.add_child(body_hbox)
+
+	_char_studio = CHARACTER_STUDIO_SCENE.instantiate()
+	_char_studio.call("configure", _char_engine)
+	_char_studio.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_char_studio.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_char_studio.connect("import_requested", _open_import_dialog)
+	body_hbox.add_child(_char_studio)
+
+	_chat_sidebar = CHAT_SIDEBAR_SCENE.instantiate()
+	_chat_sidebar.call("configure", _director_agent)
+	_chat_sidebar.connect("settings_requested", _open_settings_dialog)
+	body_hbox.add_child(_chat_sidebar)
+
+	_build_file_dialog()
+	_build_settings_dialog()
 
 
-func _switch_to_humanizer() -> void:
-	_tab_humanizer_btn.button_pressed = true
-	_tab_vrm_btn.button_pressed = false
-	if _humanizer_view == null:
-		_humanizer_view = HUMANIZER_SCENE.instantiate()
-		_humanizer_view.set("command_bus", _core.command_bus)
-		_humanizer_view.set_anchors_preset(Control.PRESET_FULL_RECT)
-		_content_host.add_child(_humanizer_view)
-	_humanizer_view.visible = true
-	if _vrm_view != null:
-		_vrm_view.visible = false
+func _build_file_dialog() -> void:
+	_file_dialog = FileDialog.new()
+	_file_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+	_file_dialog.access = FileDialog.ACCESS_FILESYSTEM
+	_file_dialog.title = "Import .VRM or .GLB Character"
+	_file_dialog.filters = PackedStringArray(["*.vrm ; VRM Avatar", "*.glb, *.gltf ; glTF 2.0 Model"])
+	_file_dialog.file_selected.connect(func(path: String) -> void:
+		_char_engine.import_external_model(path)
+	)
+	add_child(_file_dialog)
 
 
-func _switch_to_vrm() -> void:
-	_tab_humanizer_btn.button_pressed = false
-	_tab_vrm_btn.button_pressed = true
-	if _vrm_view == null:
-		_vrm_view = VRM_SCENE.instantiate()
-		_vrm_view.set("command_bus", _core.command_bus)
-		_vrm_view.set_anchors_preset(Control.PRESET_FULL_RECT)
-		_content_host.add_child(_vrm_view)
-	_vrm_view.visible = true
-	if _humanizer_view != null:
-		_humanizer_view.visible = false
+func _build_settings_dialog() -> void:
+	_settings_dialog = AcceptDialog.new()
+	_settings_dialog.title = "Studio AI & MCP Settings"
+	_settings_dialog.ok_button_text = "Save Settings"
+	_settings_dialog.min_size = Vector2i(460, 320)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 10)
+	_settings_dialog.add_child(vbox)
+
+	_url_input = _add_setting_field(vbox, "OpenAI-Compatible Base URL", _llm_client.base_url, false)
+	_key_input = _add_setting_field(vbox, "API Key (stored locally outside repo)", _llm_client.api_key, true)
+	_model_input = _add_setting_field(vbox, "Flash Model ID", _llm_client.model, false)
+	_port_input = _add_setting_field(vbox, "Local MCP Port (127.0.0.1)", str(_mcp_server.bind_port), false)
+	_token_input = _add_setting_field(vbox, "Optional MCP Bearer Token", _mcp_guard.auth_token, true)
+
+	_settings_dialog.confirmed.connect(func() -> void:
+		_llm_client.save_settings(_url_input.text, _key_input.text, _model_input.text)
+		_mcp_guard.auth_token = _token_input.text.strip_edges()
+		var new_port := int(_port_input.text.strip_edges())
+		if new_port >= 1024 and new_port <= 65535 and new_port != _mcp_server.bind_port:
+			_mcp_server.bind_port = new_port
+			_start_mcp_server()
+	)
+	add_child(_settings_dialog)
 
 
-func _on_history_changed(_cu: bool, _cr: bool, uc: int, rc: int) -> void:
-	if _history_label != null:
-		_history_label.text = "Undo: %d | Redo: %d" % [uc, rc]
+func _add_setting_field(parent: VBoxContainer, label_text: String, initial: String, is_secret: bool) -> LineEdit:
+	var lbl := Label.new()
+	lbl.text = label_text
+	lbl.add_theme_color_override("font_color", StudioTheme.TEXT_SECONDARY)
+	parent.add_child(lbl)
+	var le := LineEdit.new()
+	le.text = initial
+	le.secret = is_secret
+	parent.add_child(le)
+	return le
+
+
+func _wire_signals() -> void:
+	_core.command_bus.get_history().history_changed.connect(func(can_u: bool, can_r: bool, _uc: int, _rc: int) -> void:
+		_undo_btn.disabled = not can_u
+		_redo_btn.disabled = not can_r
+	)
+	_mcp_server.server_started.connect(func(host: String, port: int) -> void:
+		_mcp_status_label.text = "MCP: %s:%d" % [host, port]
+	)
+	_mcp_server.server_error.connect(func(_msg: String) -> void:
+		_mcp_status_label.text = "MCP: Offline"
+	)
+
+
+func _start_mcp_server() -> void:
+	var res := _mcp_server.start_server()
+	if bool(res.get("ok", false)):
+		_mcp_status_label.text = "MCP: %s:%d" % [str(res["host"]), int(res["port"])]
+
+
+func _save_current_character() -> void:
+	var vp: SubViewport = _char_studio.call("get_stage_viewport")
+	_char_engine.save_active_character("", "", "ui", vp)
+
+
+func _open_import_dialog() -> void:
+	_file_dialog.popup_centered_ratio(0.6)
+
+
+func _open_settings_dialog() -> void:
+	_url_input.text = _llm_client.base_url
+	_key_input.text = _llm_client.api_key
+	_model_input.text = _llm_client.model
+	_port_input.text = str(_mcp_server.bind_port)
+	_token_input.text = _mcp_guard.auth_token
+	_settings_dialog.popup_centered()
+
+
+func _toggle_chat_sidebar() -> void:
+	_chat_sidebar.visible = not _chat_sidebar.visible
+	StudioTheme.apply_pill_state(_chat_toggle_btn, _chat_sidebar.visible)
+
+
+func _on_files_dropped(files: PackedStringArray) -> void:
+	if files.size() == 1:
+		var ext := files[0].get_extension().to_lower()
+		if ext in ["vrm", "glb", "gltf"]:
+			_char_engine.import_external_model(files[0])

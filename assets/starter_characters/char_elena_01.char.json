@@ -1,0 +1,72 @@
+{
+  "schema_version": "1.0",
+  "id": "char_elena_01",
+  "name": "Elena",
+  "engine": "humanizer",
+  "base_model": "humanizer_default",
+  "external_file": "",
+  "tags": ["female", "adventurer", "braid"],
+  "morphology": {
+    "gender": 0.04,
+    "age": 0.32,
+    "height": 0.56,
+    "weight": 0.44,
+    "muscle": 0.50,
+    "proportions": 0.64,
+    "cupsize": 0.74,
+    "firmness": 0.68,
+    "african": 0.15,
+    "asian": 0.15,
+    "caucasian": 0.70,
+    "body_details": {
+      "shoulder_width": 0.34,
+      "torso_vshape": 0.36,
+      "waist_size": 0.25,
+      "hip_width": 0.80,
+      "hip_circumference": 0.80,
+      "hip_depth": 0.70,
+      "buttocks_volume": 0.80,
+      "thigh_size": 0.64,
+      "neck_thickness": 0.36
+    },
+    "face": {
+      "jaw_width": 0.40,
+      "nose_length": 0.48,
+      "eye_size": 0.58,
+      "eye_slant": 0.58,
+      "cheekbones": 0.70,
+      "brow_depth": 0.44,
+      "mouth_width": 0.48,
+      "upper_lip_volume": 0.64,
+      "lower_lip_volume": 0.66,
+      "chin_prominence": 0.48
+    }
+  },
+  "appearance": {
+    "skin_tone": "#F0C3AE",
+    "eye_color": "#3D6A9E",
+    "hair_color": "#8E3323",
+    "eyebrow_color": "#612318",
+    "freckles": 0.25
+  },
+  "equipment": {
+    "hair": "Hair-Braid01",
+    "eyebrows": "003",
+    "eyelashes": "full",
+    "top": "Shirt-SuitTop",
+    "bottom": "Pants-SkinnyJeans",
+    "shoes": "Shoes-03",
+    "hat": ""
+  },
+  "equipment_colors": {
+    "top": "#5B2936",
+    "bottom": "#23252C",
+    "shoes": "#2A1F1B"
+  },
+  "voice_profile": {
+    "provider": "local_piper",
+    "voice_id": "en_US-amy-medium",
+    "pitch": 1.02,
+    "speed": 1.0
+  }
+}

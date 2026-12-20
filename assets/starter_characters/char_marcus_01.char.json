@@ -1,0 +1,70 @@
+{
+  "schema_version": "1.0",
+  "id": "char_marcus_01",
+  "name": "Marcus",
+  "engine": "humanizer",
+  "base_model": "humanizer_default",
+  "external_file": "",
+  "tags": ["male", "mature", "detective"],
+  "morphology": {
+    "gender": 1.0,
+    "age": 0.62,
+    "height": 0.84,
+    "weight": 0.62,
+    "muscle": 0.80,
+    "proportions": 0.54,
+    "cupsize": 0.0,
+    "firmness": 0.50,
+    "african": 0.30,
+    "asian": 0.15,
+    "caucasian": 0.55,
+    "body_details": {
+      "shoulder_width": 0.88,
+      "torso_vshape": 0.82,
+      "chest_width": 0.80,
+      "pectoral_muscle": 0.82,
+      "neck_thickness": 0.78,
+      "upper_arm_size": 0.78,
+      "upper_arm_muscle": 0.80,
+      "hip_width": 0.42
+    },
+    "face": {
+      "head_width": 0.58,
+      "jaw_width": 0.80,
+      "nose_length": 0.58,
+      "nose_bridge": 0.62,
+      "eye_size": 0.42,
+      "cheekbones": 0.64,
+      "brow_depth": 0.72,
+      "mouth_width": 0.48,
+      "chin_prominence": 0.70
+    }
+  },
+  "appearance": {
+    "skin_tone": "#C69074",
+    "eye_color": "#5C6878",
+    "hair_color": "#5A5F68",
+    "eyebrow_color": "#454A52",
+    "freckles": 0.0
+  },
+  "equipment": {
+    "hair": "Hair-Short04",
+    "eyebrows": "008",
+    "eyelashes": "",
+    "top": "Shirt-SuitTop",
+    "bottom": "Pants-SuitSlacks",
+    "shoes": "Shoes-02",
+    "hat": "Hat-fedora01"
+  },
+  "equipment_colors": {
+    "top": "#343B46",
+    "bottom": "#252930",
+    "shoes": "#1D1B1A"
+  },
+  "voice_profile": {
+    "provider": "local_piper",
+    "voice_id": "en_US-ryan-medium",
+    "pitch": 0.90,
+    "speed": 0.96
+  }
+}

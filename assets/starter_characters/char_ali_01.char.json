@@ -1,0 +1,70 @@
+{
+  "schema_version": "1.0",
+  "id": "char_ali_01",
+  "name": "Ali",
+  "engine": "humanizer",
+  "base_model": "humanizer_default",
+  "external_file": "",
+  "tags": ["male", "adult", "smart_casual"],
+  "morphology": {
+    "gender": 0.96,
+    "age": 0.42,
+    "height": 0.76,
+    "weight": 0.48,
+    "muscle": 0.74,
+    "proportions": 0.60,
+    "cupsize": 0.0,
+    "firmness": 0.50,
+    "african": 0.25,
+    "asian": 0.25,
+    "caucasian": 0.50,
+    "body_details": {
+      "shoulder_width": 0.80,
+      "torso_vshape": 0.80,
+      "pectoral_muscle": 0.78,
+      "waist_size": 0.38,
+      "stomach_tone": 0.72,
+      "hip_width": 0.36,
+      "hip_circumference": 0.38,
+      "neck_thickness": 0.68,
+      "upper_arm_muscle": 0.76,
+      "thigh_muscle": 0.72
+    },
+    "face": {
+      "jaw_width": 0.72,
+      "nose_length": 0.54,
+      "eye_size": 0.46,
+      "cheekbones": 0.58,
+      "brow_depth": 0.64,
+      "mouth_width": 0.50,
+      "chin_prominence": 0.64
+    }
+  },
+  "appearance": {
+    "skin_tone": "#D49B7B",
+    "eye_color": "#4A3628",
+    "hair_color": "#1E1917",
+    "eyebrow_color": "#1A1513",
+    "freckles": 0.0
+  },
+  "equipment": {
+    "hair": "Hair-Short02",
+    "eyebrows": "005",
+    "eyelashes": "",
+    "top": "Shirt-SuitTop",
+    "bottom": "Pants-SuitSlacks",
+    "shoes": "Shoes-02",
+    "hat": ""
+  },
+  "equipment_colors": {
+    "top": "#272E3B",
+    "bottom": "#1C2029",
+    "shoes": "#1B1918"
+  },
+  "voice_profile": {
+    "provider": "local_piper",
+    "voice_id": "en_US-ryan-medium",
+    "pitch": 0.95,
+    "speed": 1.0
+  }
+}

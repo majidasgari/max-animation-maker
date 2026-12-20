@@ -32,6 +32,10 @@ func render_overlay_viewport(overlay:HumanizerOverlay,type:String,mesh_arrays:Ar
 	return viewport
 
 func render_overlay_texture(overlays:HumanizerOverlay,type:String,mesh_arrays:Array)->ImageTexture:
+	if DisplayServer.get_name() == "headless":
+		var blank := Image.create(16, 16, false, Image.FORMAT_RGBA8)
+		blank.fill(Color.WHITE)
+		return ImageTexture.create_from_image(blank)
 	var viewport = render_overlay_viewport(overlays,type,mesh_arrays)
 	var viewport_texture = viewport.get_texture()
 	await RenderingServer.frame_post_draw

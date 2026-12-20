@@ -1,0 +1,73 @@
+{
+  "schema_version": "1.0",
+  "id": "char_sara_01",
+  "name": "Sara",
+  "engine": "humanizer",
+  "base_model": "humanizer_default",
+  "external_file": "",
+  "tags": ["female", "young_adult", "casual"],
+  "morphology": {
+    "gender": 0.06,
+    "age": 0.28,
+    "height": 0.44,
+    "weight": 0.38,
+    "muscle": 0.30,
+    "proportions": 0.62,
+    "cupsize": 0.64,
+    "firmness": 0.66,
+    "african": 0.25,
+    "asian": 0.25,
+    "caucasian": 0.50,
+    "body_details": {
+      "shoulder_width": 0.30,
+      "torso_vshape": 0.34,
+      "chest_width": 0.36,
+      "waist_size": 0.26,
+      "hip_width": 0.72,
+      "hip_circumference": 0.74,
+      "hip_depth": 0.64,
+      "buttocks_volume": 0.70,
+      "neck_thickness": 0.34
+    },
+    "face": {
+      "jaw_width": 0.36,
+      "nose_length": 0.46,
+      "nose_width": 0.44,
+      "eye_size": 0.62,
+      "eye_slant": 0.56,
+      "cheekbones": 0.66,
+      "brow_depth": 0.40,
+      "mouth_width": 0.50,
+      "upper_lip_volume": 0.62,
+      "lower_lip_volume": 0.64,
+      "chin_prominence": 0.44
+    }
+  },
+  "appearance": {
+    "skin_tone": "#E8B79D",
+    "eye_color": "#4A7C59",
+    "hair_color": "#2E1F18",
+    "eyebrow_color": "#261913",
+    "freckles": 0.15
+  },
+  "equipment": {
+    "hair": "Hair-Bob01",
+    "eyebrows": "002",
+    "eyelashes": "natural",
+    "top": "Shirt-MakeHumanTShirt",
+    "bottom": "Pants-SkinnyJeans",
+    "shoes": "Shoes-01",
+    "hat": ""
+  },
+  "equipment_colors": {
+    "top": "#2D4F7A",
+    "bottom": "#1E242E",
+    "shoes": "#2B2624"
+  },
+  "voice_profile": {
+    "provider": "local_piper",
+    "voice_id": "en_US-amy-medium",
+    "pitch": 1.0,
+    "speed": 1.0
+  }
+}

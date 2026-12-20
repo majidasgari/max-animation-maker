@@ -31,6 +31,13 @@
       "notes": "MakeHuman CC0 starter asset packs downloaded via tools/fetch_starter_assets.sh."
     },
     {
+      "name": "MakeHuman 2 Community CC0 Asset Packs (Hair, Dresses, Clothes, Footwear, Glasses, Jewellery)",
+      "path": "assets/humanizer_data/Community_*.zip",
+      "license": "CC0-1.0",
+      "source": "https://github.com/Makehuman-2/MH2_Asset_Repository_CCO/releases/tag/CC0",
+      "notes": "Converted offline to Godot Humanizer resource packs via tools/import_cc0_mh_packs.gd (legacy-community_hair_pack1_CC0, hm08-dresses_pk1_CC0, hm08-crude_kit_CC0, hm08-RP_Viking_set_CC0, hm08-Glasses_CC0, hm08-CC0_Footwear_pk, hm08-jewelery_pack_CC0, hm08-bth_football_kit_CC0)."
+    },
+    {
       "name": "Godette_vrm_v4.vrm",
       "path": "assets/starter_characters/samples/Godette_vrm_v4.vrm",
       "license": "CC-BY-3.0",
