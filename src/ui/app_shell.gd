@@ -69,6 +69,7 @@ func _ready() -> void:
 	theme = StudioTheme.build_theme()
 	_init_backend()
 	_build_ui()
+	_switch_mode(true)
 	_wire_signals()
 	_start_mcp_server()
 	get_tree().root.files_dropped.connect(_on_files_dropped)
