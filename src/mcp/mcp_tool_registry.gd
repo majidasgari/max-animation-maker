@@ -278,6 +278,93 @@ func get_all_mcp_tools() -> Array[Dictionary]:
 				"additionalProperties": false,
 			},
 		},
+		{
+			"name": "build_room_layout",
+			"description": "Create a generated room location from a Layout DSL description plus the local CC0 kit, solve placements/anchors and save it under user://locations. Routed through Undo/Redo; call setup_scene with the returned location_id to enter it.",
+			"inputSchema": {
+				"type": "object",
+				"properties": {
+					"name": {"type": "string", "minLength": 1, "description": "Human-readable location name."},
+					"room_size": {"type": "array", "items": {"type": "number", "minimum": 2.5, "maximum": 15.0}, "minItems": 3, "maxItems": 3, "description": "Room [width,height,depth] in metres."},
+					"style": {"type": "string", "default": "stylized"},
+					"wall_color": {"type": "string"}, "floor_color": {"type": "string"}, "ceiling_color": {"type": "string"},
+					"doors": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"wall": {"type": "string", "enum": ["north", "south", "east", "west"]},
+								"offset": {"type": "number", "minimum": 0.0, "maximum": 1.0},
+								"width": {"type": "number", "minimum": 0.4, "maximum": 4.0}
+							},
+							"required": ["wall", "offset"], "additionalProperties": false
+						}
+					},
+					"windows": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"wall": {"type": "string", "enum": ["north", "south", "east", "west"]},
+								"offset": {"type": "number", "minimum": 0.0, "maximum": 1.0},
+								"width": {"type": "number", "minimum": 0.3, "maximum": 6.0}
+							},
+							"required": ["wall", "offset"], "additionalProperties": false
+						}
+					},
+					"props": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"asset": {"type": "string", "minLength": 1},
+								"id": {"type": "string", "pattern": "^[a-z0-9_]+$"},
+								"against_wall": {"type": "string", "enum": ["north", "south", "east", "west"]},
+								"near": {"type": "string"},
+								"facing": {"oneOf": [{"type": "string"}, {"type": "number"}]},
+								"offset": {"type": "number", "minimum": 0.0, "maximum": 1.0},
+								"position": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
+								"rotation_deg": {"type": "number"}
+							},
+							"required": ["asset"], "additionalProperties": false
+						}
+					},
+					"lighting_presets": {"type": "array", "items": {"type": "string", "enum": ["morning", "sunset", "night"]}, "minItems": 1}
+				},
+				"required": ["name"],
+				"additionalProperties": false,
+			},
+		},
+		{
+			"name": "search_and_place_prop",
+			"description": "Library-first prop search: query the local SQLite catalog, optionally fall back to Poly Haven CC0 models, then add the chosen prop to a generated location, re-solve collisions/anchors and refresh the current stage. Routed through Undo/Redo.",
+			"inputSchema": {
+				"type": "object",
+				"properties": {
+					"query": {"type": "string", "minLength": 1},
+					"style": {"type": "string"},
+					"max_size": {"type": "number", "exclusiveMinimum": 0.0, "description": "Maximum horizontal footprint dimension in metres."},
+					"category": {"type": "string"},
+					"asset_id": {"type": "string", "description": "Exact local catalog asset id; skips search."},
+					"location_id": {"type": "string", "description": "Generated target location; defaults to the current location."},
+					"place": {
+						"type": "object",
+						"properties": {
+							"against_wall": {"type": "string", "enum": ["north", "south", "east", "west"]},
+							"near": {"type": "string"},
+							"facing": {"oneOf": [{"type": "string"}, {"type": "number"}]},
+							"offset": {"type": "number", "minimum": 0.0, "maximum": 1.0},
+							"position": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
+							"rotation_deg": {"type": "number"}
+						},
+						"additionalProperties": false
+					},
+					"source": {"type": "string", "enum": ["local", "auto"], "default": "auto"}
+				},
+				"required": ["query"],
+				"additionalProperties": false,
+			},
+		},
 	])
 	return tools
 
@@ -332,6 +419,14 @@ func call_tool(tool_name: String, arguments: Dictionary = {}, source: String = "
 			if stage_director == null:
 				return {"ok": false, "error": "StageDirector is not initialized."}
 			return stage_director.render_video(arguments, source)
+		"build_room_layout":
+			if stage_director == null:
+				return {"ok": false, "error": "StageDirector is not initialized."}
+			return stage_director.build_room_layout(arguments, source)
+		"search_and_place_prop":
+			if stage_director == null:
+				return {"ok": false, "error": "StageDirector is not initialized."}
+			return stage_director.search_and_place_prop(arguments, source)
 		"list_character_catalog":
 			if character_engine == null:
 				return {"ok": false, "error": "CharacterEngine is not initialized."}

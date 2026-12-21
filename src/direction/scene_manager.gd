@@ -14,6 +14,7 @@ const ACTOR_HEIGHT := 1.8
 
 var location: Dictionary = {}
 var anchor_system: AnchorSystem = AnchorSystem.new()
+var asset_catalog: AssetCatalog = AssetCatalog.new()
 
 var _location_root: Node3D
 var _actors_root: Node3D
@@ -99,20 +100,44 @@ func load_location(location_meta: Dictionary, stage_root: Node3D = null) -> Dict
 	if location_meta.is_empty():
 		return {"ok": false, "error": "Location metadata is empty."}
 	var scene_path := str(location_meta.get("scene_path", ""))
-	if scene_path.is_empty() or not ResourceLoader.exists(scene_path):
-		return {"ok": false, "error": "Location scene not found: %s" % scene_path}
-	var packed := load(scene_path) as PackedScene
-	if packed == null:
-		return {"ok": false, "error": "Unable to load location scene: %s" % scene_path}
+	var generated := scene_path.begins_with("generated://") or location_meta.has("layout")
+	var instance: Node3D = null
+	if generated:
+		if not (location_meta.get("layout", null) is Dictionary):
+			return {"ok": false, "error": "Generated location requires scene_path 'generated://<slug>' and a layout."}
+		if asset_catalog == null:
+			asset_catalog = AssetCatalog.new()
+		var metadata := asset_catalog.get_all_metadata()
+		if metadata.is_empty():
+			return {
+				"ok": false,
+				"error": "Asset catalog is unavailable; cannot rebuild generated room. %s" % asset_catalog.last_error,
+			}
+		var solved := ConstraintSolver.solve(location_meta.get("layout", {}), metadata)
+		if not bool(solved.get("ok", false)):
+			return {"ok": false, "error": "Generated room solver failed: %s" % str(solved.get("error", ""))}
+		var built := RoomBuilder.new().build_room(location_meta.get("layout", {}), solved)
+		if not bool(built.get("ok", false)):
+			return {"ok": false, "error": "Generated room build failed: %s" % str(built.get("error", ""))}
+		instance = built.get("root", null) as Node3D
+		if instance == null:
+			return {"ok": false, "error": "RoomBuilder did not return a Node3D root."}
+	else:
+		if scene_path.is_empty() or not ResourceLoader.exists(scene_path):
+			return {"ok": false, "error": "Location scene not found: %s" % scene_path}
+		var packed := load(scene_path) as PackedScene
+		if packed == null:
+			return {"ok": false, "error": "Unable to load location scene: %s" % scene_path}
+		var packed_instance := packed.instantiate()
+		if not (packed_instance is Node3D):
+			if packed_instance != null:
+				packed_instance.free()
+			return {"ok": false, "error": "Location scene root is not a Node3D."}
+		instance = packed_instance as Node3D
 
 	clear_location(false)
 	_generation += 1
 	_ensure_structure()
-	var instance := packed.instantiate()
-	if not (instance is Node3D):
-		if instance != null:
-			instance.free()
-		return {"ok": false, "error": "Location scene root is not a Node3D."}
 	_location_root.add_child(instance)
 	location = location_meta.duplicate(true)
 	anchor_system = AnchorSystem.new(location)

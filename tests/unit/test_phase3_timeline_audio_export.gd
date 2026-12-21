@@ -584,12 +584,12 @@ func _test_mcp_phase3() -> bool:
 	var registry := MCPToolRegistry.new(engine, guard, director)
 	var resources := MCPResources.new(engine, director, director.location_catalog)
 
-	if not _require(MCPSecurityGuard.ALLOWED_TOOLS.size() == 12, "MCPSecurityGuard must allow exactly 12 semantic tools"):
+	if not _require(MCPSecurityGuard.ALLOWED_TOOLS.size() == 14, "MCPSecurityGuard must allow exactly 14 semantic tools"):
 		return false
 	for tool_name in ["add_dialogue", "reorder_or_delete_beat", "render_video"]:
 		if not _require(guard.is_tool_allowed(tool_name), "MCPSecurityGuard must allow " + tool_name):
 			return false
-	if not _require(registry.get_all_mcp_tools().size() == 12, "MCP registry must expose 12 tools through get_all_mcp_tools()"):
+	if not _require(registry.get_all_mcp_tools().size() == 14, "MCP registry must expose 14 tools through get_all_mcp_tools()"):
 		return false
 	if not _require(registry.get_mcp_tools().size() == 9, "Legacy get_mcp_tools() must keep returning the 9 Phase 1-2 tools for compatibility"):
 		return false
@@ -602,7 +602,7 @@ func _test_mcp_phase3() -> bool:
 	if not _require(not guard.is_tool_allowed("shell_exec") and not guard.is_tool_allowed("eval_gdscript"), "MCPSecurityGuard must keep rejecting dangerous tools"):
 		return false
 	var legacy_registry := MCPToolRegistry.new(engine, guard)
-	if not _require(legacy_registry.get_all_mcp_tools().size() == 12, "Legacy MCPToolRegistry constructor must work with 12 tools"):
+	if not _require(legacy_registry.get_all_mcp_tools().size() == 14, "Legacy MCPToolRegistry constructor must work with 14 tools"):
 		return false
 
 	var setup := registry.call_tool("setup_scene", {
@@ -681,7 +681,7 @@ func _test_mcp_phase3() -> bool:
 	director.audio_tts.save_settings(original_tts_settings)
 	stage.queue_free()
 	await _wait_frames(1)
-	print("  MCP 12 tools + security + add_dialogue via espeak + reorder + summary dialogue + render errors OK")
+	print("  MCP 14 tools + security + add_dialogue via espeak + reorder + summary dialogue + render errors OK")
 	return true
 
 

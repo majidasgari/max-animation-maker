@@ -87,6 +87,12 @@ func render_frames_async(
 			"error": "Output path must stay under user://renders/: %s" % output_path,
 			"valid_values": [RENDERS_ROOT],
 		}
+	if not ProjectSerializer.is_safe_process_argument(output_path):
+		return {
+			"ok": false,
+			"error": "Output path contains characters that are unsafe for the render process.",
+			"valid_values": [RENDERS_ROOT],
+		}
 	var ffmpeg := resolve_ffmpeg_path()
 	if ffmpeg.is_empty():
 		return {
@@ -105,6 +111,12 @@ func render_frames_async(
 			return {
 				"ok": false,
 				"error": "Audio input file not found: %s" % raw_path,
+				"valid_values": [],
+			}
+		if not ProjectSerializer.is_safe_process_argument(raw_path):
+			return {
+				"ok": false,
+				"error": "Audio input path contains characters that are unsafe for the render process: %s" % raw_path,
 				"valid_values": [],
 			}
 		var start_sec := float(spec.get("start_sec", 0.0))

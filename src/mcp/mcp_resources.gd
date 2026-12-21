@@ -49,7 +49,7 @@ func list_resources() -> Array[Dictionary]:
 		{
 			"uri": "studio://locations/current/anchors",
 			"name": "Current Location Anchors",
-			"description": "Full Semantic Anchor list for the current location including occupied_by occupancy.",
+			"description": "Full Semantic Anchor list for the current location, including generated/user-overlay anchors and occupied_by occupancy.",
 			"mimeType": "application/json",
 		},
 	]

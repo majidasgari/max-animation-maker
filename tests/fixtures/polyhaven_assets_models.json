@@ -1,0 +1,156 @@
+{
+  "ArmChair_01": {
+    "date_published": 1585605600,
+    "name": "Arm Chair 01",
+    "categories": [
+      "furniture",
+      "seating"
+    ],
+    "type": 2,
+    "tags": [
+      "gothic",
+      "vintage",
+      "chair",
+      "furniture",
+      "victorian",
+      "couch",
+      "wood",
+      "varnished",
+      "classic"
+    ],
+    "authors": {
+      "Kirill Sannikov": "All"
+    },
+    "sponsors": [
+      "66627515",
+      "4047949"
+    ],
+    "max_resolution": [
+      4096,
+      4096
+    ],
+    "polycount": 5626,
+    "texel_density": 1972.3631956341671,
+    "dimensions": [
+      848.4309017658234,
+      765.7602727413177,
+      1065.087635157397
+    ],
+    "files_hash": "8a04a102d4a1e1a480bc4288384d4a2dfd649608",
+    "description": "Free (CC0) vintage Victorian armchair 3D model - varnished carved wood frame, upholstered seat; gothic/classic styling ideal for interiors, period scenes, and renders.",
+    "category_id": "11261ec6-df2b-5150-9904-684d2558070d",
+    "category": "Furniture/Seating/Chairs",
+    "attributes": {
+      "condition": [
+        "worn"
+      ],
+      "material": [
+        "wood",
+        "fabric"
+      ]
+    },
+    "img_version": "abbc4732",
+    "download_count": 34055,
+    "thumbnail_url": "https://cdn.polyhaven.com/asset_img/thumbs/ArmChair_01.png?width=256&height=256&format=webp&v=abbc4732"
+  },
+  "wooden_table_02": {
+    "donated": true,
+    "type": 2,
+    "tags": [
+      "wooden",
+      "worn",
+      "village",
+      "rural",
+      "natural",
+      "simple"
+    ],
+    "name": "Wooden Table 02",
+    "categories": [
+      "furniture",
+      "table"
+    ],
+    "authors": {
+      "Serhii Khromov": "All"
+    },
+    "date_published": 1630540800,
+    "sponsors": [
+      "3267566"
+    ],
+    "max_resolution": [
+      4096,
+      4096
+    ],
+    "polycount": 196,
+    "texel_density": 2299.708768124882,
+    "dimensions": [
+      1134.41663980484,
+      706.0248255729675,
+      799.5428870490286
+    ],
+    "files_hash": "5d6fb15377acb8e23175454e33d2d38bd3a340d2",
+    "description": "Free 4K model. Simple wooden table with warm brown grain, worn edges, light scuffs and varnished sheen - rectangular top on four straight legs.",
+    "category_id": "dfe0e21f-ebb5-57e6-b76e-1b2c58bae1a3",
+    "category": "Furniture/Tables/Dining Tables",
+    "attributes": {
+      "condition": [
+        "worn"
+      ],
+      "material": [
+        "wood"
+      ]
+    },
+    "img_version": "005eb841",
+    "download_count": 64929,
+    "thumbnail_url": "https://cdn.polyhaven.com/asset_img/thumbs/wooden_table_02.png?width=256&height=256&format=webp&v=005eb841"
+  },
+  "Sofa_01": {
+    "type": 2,
+    "tags": [
+      "wood",
+      "prop",
+      "furniture",
+      "vintage",
+      "gothic",
+      "chair",
+      "couch",
+      "victorian",
+      "decorative"
+    ],
+    "date_published": 1585605600,
+    "name": "Sofa 01",
+    "categories": [
+      "furniture",
+      "seating"
+    ],
+    "authors": {
+      "Kirill Sannikov": "All"
+    },
+    "max_resolution": [
+      4096,
+      4096
+    ],
+    "polycount": 4101,
+    "texel_density": 1881.557650237209,
+    "dimensions": [
+      1571.4675784111023,
+      658.0145359039307,
+      796.515051391907
+    ],
+    "files_hash": "06d253c13e53259a35bd5291b921bf959c4a025a",
+    "description": "Free 4K vintage Victorian wooden sofa - decorative gothic-style upholstered couch with carved frame, elegant seating prop for period interiors.",
+    "category_id": "a995f351-c031-54f6-b317-dc5928df17a3",
+    "category": "Furniture/Seating/Sofas & Couches",
+    "attributes": {
+      "condition": [
+        "worn"
+      ],
+      "material": [
+        "wood",
+        "fabric"
+      ]
+    },
+    "img_version": "4f8a0e72",
+    "download_count": 52252,
+    "thumbnail_url": "https://cdn.polyhaven.com/asset_img/thumbs/Sofa_01.png?width=256&height=256&format=webp&v=4f8a0e72"
+  }
+}

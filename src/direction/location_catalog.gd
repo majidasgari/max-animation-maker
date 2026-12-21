@@ -3,6 +3,8 @@ extends RefCounted
 ## Discovers and validates landmark metadata under res://assets/starter_locations/.
 
 const STARTER_ROOT := "res://assets/starter_locations/"
+const USER_ROOT := "user://locations/"
+const ANCHORS_ROOT := "user://locations/anchors/"
 const SCHEMA_VERSION := "1.0"
 const ANCHOR_KINDS := ["doorway", "lean_surface", "sit", "stand", "look_target"]
 const ALLOWED_LICENSES := ["CC0-1.0", "MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause"]
@@ -12,6 +14,7 @@ const REQUIRED_TOP_KEYS := [
 ]
 
 var _locations: Dictionary = {}
+var _generated: Dictionary = {}
 var _loaded: bool = false
 var load_errors: Array[String] = []
 
@@ -22,37 +25,77 @@ func _init() -> void:
 
 func refresh() -> void:
 	_locations.clear()
+	_generated.clear()
 	load_errors.clear()
 	_loaded = true
-	var root_abs := ProjectSettings.globalize_path(STARTER_ROOT)
+	_scan_root(STARTER_ROOT)
+	_scan_root(USER_ROOT)
+
+
+func _scan_root(root: String) -> void:
+	var root_abs := ProjectSettings.globalize_path(root)
 	if not DirAccess.dir_exists_absolute(root_abs):
 		return
-	var dir := DirAccess.open(STARTER_ROOT)
+	var dir := DirAccess.open(root)
 	if dir == null:
 		return
 	dir.list_dir_begin()
 	var slug := dir.get_next()
 	while not slug.is_empty():
-		if dir.current_is_dir() and not slug.begins_with("."):
-			var folder := STARTER_ROOT + slug + "/"
+		if dir.current_is_dir() and not slug.begins_with(".") and slug != "anchors":
+			var folder := root + slug + "/"
 			var fdir := DirAccess.open(folder)
 			if fdir != null:
 				fdir.list_dir_begin()
 				var fname := fdir.get_next()
 				while not fname.is_empty():
 					if not fdir.current_is_dir() and fname.ends_with(".location.json"):
-						var parsed := _read_json(folder + fname)
+						var path := folder + fname
+						var parsed := _read_json(path)
 						var val := validate_location(parsed)
 						if bool(val.get("ok", false)):
 							var lid := str(parsed.get("id", ""))
 							if not _locations.has(lid):
-								_locations[lid] = parsed
+								var merged := _merge_anchor_overlay(lid, parsed, path)
+								_locations[lid] = merged
+								_generated[lid] = str(parsed.get("scene_path", "")).begins_with("generated://")
 						else:
-							load_errors.append("%s: %s" % [folder + fname, str(val.get("error", ""))])
+							load_errors.append("%s: %s" % [path, str(val.get("error", ""))])
 					fname = fdir.get_next()
 				fdir.list_dir_end()
 		slug = dir.get_next()
 	dir.list_dir_end()
+
+
+func _merge_anchor_overlay(location_id: String, location: Dictionary, source_path: String) -> Dictionary:
+	var overlay := read_anchor_overlay(location_id)
+	if overlay.is_empty():
+		return location
+	var merged := location.duplicate(true)
+	var anchors: Array = merged.get("anchors", []) if merged.get("anchors", []) is Array else []
+	var by_id: Dictionary = {}
+	for i in range(anchors.size()):
+		if anchors[i] is Dictionary:
+			by_id[str(anchors[i].get("id", ""))] = i
+	for anchor in overlay:
+		if not (anchor is Dictionary):
+			load_errors.append("%s: overlay anchor is not an object." % source_path)
+			continue
+		var anchor_id := str(anchor.get("id", ""))
+		if anchor_id.is_empty():
+			load_errors.append("%s: overlay anchor has an empty id." % source_path)
+			continue
+		if by_id.has(anchor_id):
+			anchors[int(by_id[anchor_id])] = anchor
+		else:
+			by_id[anchor_id] = anchors.size()
+			anchors.append(anchor)
+	merged["anchors"] = anchors
+	var validation := validate_location(merged)
+	if not bool(validation.get("ok", false)):
+		load_errors.append("%s: anchor overlay is invalid: %s" % [source_path, str(validation.get("error", ""))])
+		return location
+	return merged
 
 
 func list_locations() -> Array[Dictionary]:
@@ -67,6 +110,7 @@ func list_locations() -> Array[Dictionary]:
 			"style": str(loc.get("style", "")),
 			"lighting_presets": (loc.get("lighting_presets", []) as Array).duplicate(),
 			"anchor_count": (loc.get("anchors", []) as Array).size(),
+			"generated": bool(_generated.get(lid, false)),
 		})
 	return out
 
@@ -102,9 +146,21 @@ func validate_location(dict: Dictionary) -> Dictionary:
 		if not (dict.get(key) is String) or str(dict.get(key, "")).strip_edges().is_empty():
 			return _err("Location field '%s' must be a non-empty string." % key)
 	var scene_path := str(dict.get("scene_path", ""))
-	if not scene_path.begins_with("res://") or scene_path.contains(".."):
-		return _err("Location scene_path must be a safe res:// path.")
-	if not ResourceLoader.exists(scene_path) and not FileAccess.file_exists(scene_path):
+	if scene_path.begins_with("generated://"):
+		var slug := scene_path.substr("generated://".length())
+		if not LayoutDSL.is_safe_id(slug):
+			return _err("Generated location scene_path must be 'generated://<slug>' with a safe slug.")
+		if not dict.has("layout") or not (dict.get("layout") is Dictionary):
+			return _err("Generated locations require a valid Layout DSL 'layout' object.")
+		var layout_validation := LayoutDSL.validate_layout(dict.get("layout", {}))
+		if not bool(layout_validation.get("ok", false)):
+			return _err(
+				"Generated location layout is invalid: %s" % str(layout_validation.get("error", "")),
+				layout_validation.get("valid_values", [])
+			)
+	elif not scene_path.begins_with("res://") or scene_path.contains(".."):
+		return _err("Location scene_path must be a safe res:// path or generated://<slug>.")
+	elif not ResourceLoader.exists(scene_path) and not FileAccess.file_exists(scene_path):
 		return _err("Location scene_path does not exist: %s" % scene_path)
 	var license := str(dict.get("license", ""))
 	if license not in ALLOWED_LICENSES:
@@ -192,6 +248,77 @@ func validate_location(dict: Dictionary) -> Dictionary:
 			if anchor.has("contact_offset") and (not _is_number(anchor.get("contact_offset")) or float(anchor.get("contact_offset")) <= 0.0):
 				return _err("lean_surface anchor '%s' contact_offset must be a positive number." % aid)
 	return {"ok": true, "error": "", "valid_values": []}
+
+
+func read_anchor_overlay(location_id: String) -> Array:
+	if not _is_safe_overlay_id(location_id):
+		return []
+	var path := ANCHORS_ROOT + location_id + ".json"
+	if not FileAccess.file_exists(path):
+		return []
+	var parsed: Variant = _read_json_value(path)
+	if parsed is Array:
+		return (parsed as Array).duplicate(true)
+	if parsed is Dictionary and (parsed as Dictionary).get("anchors", null) is Array:
+		return ((parsed as Dictionary).get("anchors") as Array).duplicate(true)
+	return []
+
+
+func save_anchor_overlay(location_id: String, anchors: Array) -> Dictionary:
+	if not _is_safe_overlay_id(location_id):
+		return {"ok": false, "error": "Unsafe location id for anchor overlay: %s" % location_id}
+	var path := ANCHORS_ROOT + location_id + ".json"
+	if anchors.is_empty():
+		return delete_anchor_overlay(location_id)
+	var serializer := ProjectSerializer.new()
+	if not serializer.is_safe_path(path, PackedStringArray([USER_ROOT])):
+		return {"ok": false, "error": "Anchor overlay path is outside user://locations/."}
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(ANCHORS_ROOT))
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	if file == null:
+		return {"ok": false, "error": "Could not write anchor overlay: %s" % path}
+	file.store_string(JSON.stringify({
+		"schema_version": SCHEMA_VERSION,
+		"location_id": location_id,
+		"anchors": anchors,
+	}, "\t"))
+	file.close()
+	return {"ok": true, "error": "", "path": path}
+
+
+func delete_anchor_overlay(location_id: String) -> Dictionary:
+	if not _is_safe_overlay_id(location_id):
+		return {"ok": false, "error": "Unsafe location id for anchor overlay: %s" % location_id}
+	var path := ANCHORS_ROOT + location_id + ".json"
+	if FileAccess.file_exists(path):
+		var err := DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+		if err != OK:
+			return {"ok": false, "error": "Could not remove anchor overlay: %s" % path}
+	return {"ok": true, "error": ""}
+
+
+func _is_safe_overlay_id(value: String) -> bool:
+	if value.is_empty() or value.length() > 128:
+		return false
+	if value.contains("/") or value.contains("\\") or value.contains(".."):
+		return false
+	for i in range(value.length()):
+		var c := value.unicode_at(i)
+		var ok := (c >= 48 and c <= 57) or (c >= 65 and c <= 90) or (c >= 97 and c <= 122) or c == 95 or c == 45
+		if not ok:
+			return false
+	return true
+
+
+func _read_json_value(path: String) -> Variant:
+	if not FileAccess.file_exists(path):
+		return null
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		return null
+	var parsed = JSON.parse_string(file.get_as_text())
+	file.close()
+	return parsed
 
 
 func _ensure_loaded() -> void:

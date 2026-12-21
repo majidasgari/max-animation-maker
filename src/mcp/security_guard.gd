@@ -16,6 +16,8 @@ const ALLOWED_TOOLS := [
 	"add_dialogue",
 	"reorder_or_delete_beat",
 	"render_video",
+	"build_room_layout",
+	"search_and_place_prop",
 ]
 
 var auth_token: String = ""

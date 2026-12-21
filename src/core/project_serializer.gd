@@ -32,6 +32,19 @@ func is_safe_path(path: String, allowed_roots: PackedStringArray = PackedStringA
 	return false
 
 
+static func is_safe_process_argument(value: String) -> bool:
+	# Paths/text handed to OS.execute* on this Godot build are parsed by the
+	# host command runner. Reject shell metacharacters that could break out of
+	# the argument quoting or start command substitution.
+	if value.contains("\u0000"):
+		return false
+	var forbidden := ["\"", "'", "`", "$", ";", "|", "&", "<", ">", "(", ")", "{", "}", "[", "]", "*", "?", "!", "#", "~", "\n", "\r"]
+	for token in forbidden:
+		if value.contains(token):
+			return false
+	return true
+
+
 func _resolve_path(p: String) -> String:
 	if p.begins_with("res://") or p.begins_with("user://"):
 		return ProjectSettings.globalize_path(p).simplify_path()

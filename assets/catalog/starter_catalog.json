@@ -1,0 +1,371 @@
+{
+	"generated_by": "tools/generate_starter_kit.gd",
+	"items": [
+		{
+			"anchors": [
+				{
+					"kind": "look_target",
+					"look_height": 1.35
+				}
+			],
+			"bounding_box": [
+				0.8,
+				1.9,
+				0.35
+			],
+			"category": "storage",
+			"id": "bookshelf",
+			"license": "CC0-1.0",
+			"name": "Bookshelf",
+			"path": "procedural://kit_models/bookshelf",
+			"source": "procedural, max-animation-maker",
+			"style": "stylized",
+			"tags": [
+				"bookshelf",
+				"books",
+				"shelf",
+				"storage",
+				"stylized"
+			]
+		},
+		{
+			"anchors": [
+				{
+					"kind": "look_target",
+					"look_height": 1.0
+				}
+			],
+			"bounding_box": [
+				0.94,
+				0.97,
+				0.532
+			],
+			"category": "storage",
+			"id": "cabinet",
+			"license": "CC0-1.0",
+			"name": "Cabinet",
+			"path": "procedural://kit_models/cabinet",
+			"source": "procedural, max-animation-maker",
+			"style": "stylized",
+			"tags": [
+				"cabinet",
+				"cupboard",
+				"storage",
+				"stylized"
+			]
+		},
+		{
+			"anchors": [
+				{
+					"kind": "sit",
+					"seat_height": 0.47
+				}
+			],
+			"bounding_box": [
+				0.61,
+				0.99,
+				0.54
+			],
+			"category": "seating",
+			"id": "chair_office",
+			"license": "CC0-1.0",
+			"name": "Office Chair",
+			"path": "procedural://kit_models/chair_office",
+			"source": "procedural, max-animation-maker",
+			"style": "stylized",
+			"tags": [
+				"chair",
+				"office",
+				"swivel",
+				"seat",
+				"stylized"
+			]
+		},
+		{
+			"anchors": [
+				{
+					"kind": "sit",
+					"seat_height": 0.46
+				}
+			],
+			"bounding_box": [
+				0.45,
+				0.9,
+				0.44
+			],
+			"category": "seating",
+			"id": "chair_simple",
+			"license": "CC0-1.0",
+			"name": "Simple Chair",
+			"path": "procedural://kit_models/chair_simple",
+			"source": "procedural, max-animation-maker",
+			"style": "stylized",
+			"tags": [
+				"chair",
+				"wood",
+				"seat",
+				"stylized"
+			]
+		},
+		{
+			"anchors": [],
+			"bounding_box": [
+				0.55,
+				0.55,
+				0.55
+			],
+			"category": "storage",
+			"id": "crate",
+			"license": "CC0-1.0",
+			"name": "Wooden Crate",
+			"path": "procedural://kit_models/crate",
+			"source": "procedural, max-animation-maker",
+			"style": "stylized",
+			"tags": [
+				"crate",
+				"box",
+				"wood",
+				"storage",
+				"stylized"
+			]
+		},
+		{
+			"anchors": [
+				{
+					"kind": "look_target",
+					"look_height": 0.78
+				}
+			],
+			"bounding_box": [
+				1.4,
+				0.76,
+				0.702
+			],
+			"category": "tables",
+			"id": "desk_wood",
+			"license": "CC0-1.0",
+			"name": "Wooden Desk",
+			"path": "procedural://kit_models/desk_wood",
+			"source": "procedural, max-animation-maker",
+			"style": "stylized",
+			"tags": [
+				"desk",
+				"wood",
+				"office",
+				"table",
+				"stylized"
+			]
+		},
+		{
+			"anchors": [
+				{
+					"kind": "look_target",
+					"look_height": 1.45
+				}
+			],
+			"bounding_box": [
+				0.36,
+				1.6,
+				0.36
+			],
+			"category": "lighting",
+			"id": "lamp_floor",
+			"license": "CC0-1.0",
+			"name": "Floor Lamp",
+			"path": "procedural://kit_models/lamp_floor",
+			"source": "procedural, max-animation-maker",
+			"style": "stylized",
+			"tags": [
+				"lamp",
+				"floor",
+				"light",
+				"stylized"
+			]
+		},
+		{
+			"anchors": [
+				{
+					"kind": "look_target",
+					"look_height": 0.5
+				}
+			],
+			"bounding_box": [
+				0.295,
+				0.56,
+				0.3
+			],
+			"category": "lighting",
+			"id": "lamp_table",
+			"license": "CC0-1.0",
+			"name": "Table Lamp",
+			"path": "procedural://kit_models/lamp_table",
+			"source": "procedural, max-animation-maker",
+			"style": "stylized",
+			"tags": [
+				"lamp",
+				"table",
+				"light",
+				"stylized"
+			]
+		},
+		{
+			"anchors": [
+				{
+					"kind": "look_target",
+					"look_height": 0.8
+				}
+			],
+			"bounding_box": [
+				0.532,
+				0.87,
+				0.433
+			],
+			"category": "decor",
+			"id": "plant_pot",
+			"license": "CC0-1.0",
+			"name": "Potted Plant",
+			"path": "procedural://kit_models/plant_pot",
+			"source": "procedural, max-animation-maker",
+			"style": "stylized",
+			"tags": [
+				"plant",
+				"pot",
+				"green",
+				"decor",
+				"stylized"
+			]
+		},
+		{
+			"anchors": [],
+			"bounding_box": [
+				2.0,
+				0.024,
+				1.2
+			],
+			"category": "decor",
+			"id": "rug_rect",
+			"license": "CC0-1.0",
+			"name": "Rectangular Rug",
+			"path": "procedural://kit_models/rug_rect",
+			"source": "procedural, max-animation-maker",
+			"style": "stylized",
+			"tags": [
+				"rug",
+				"carpet",
+				"floor",
+				"decor",
+				"stylized"
+			]
+		},
+		{
+			"anchors": [
+				{
+					"kind": "look_target",
+					"look_height": 1.15
+				}
+			],
+			"bounding_box": [
+				0.9,
+				1.2,
+				0.35
+			],
+			"category": "storage",
+			"id": "shelf_unit",
+			"license": "CC0-1.0",
+			"name": "Shelf Unit",
+			"path": "procedural://kit_models/shelf_unit",
+			"source": "procedural, max-animation-maker",
+			"style": "stylized",
+			"tags": [
+				"shelf",
+				"storage",
+				"unit",
+				"stylized"
+			]
+		},
+		{
+			"anchors": [
+				{
+					"kind": "sit",
+					"seat_height": 0.45
+				}
+			],
+			"bounding_box": [
+				1.8,
+				0.85,
+				0.8
+			],
+			"category": "seating",
+			"id": "sofa",
+			"license": "CC0-1.0",
+			"name": "Sofa",
+			"path": "procedural://kit_models/sofa",
+			"source": "procedural, max-animation-maker",
+			"style": "stylized",
+			"tags": [
+				"sofa",
+				"couch",
+				"seat",
+				"lounge",
+				"stylized"
+			]
+		},
+		{
+			"anchors": [
+				{
+					"kind": "sit",
+					"seat_height": 0.45
+				}
+			],
+			"bounding_box": [
+				0.4,
+				0.45,
+				0.4
+			],
+			"category": "seating",
+			"id": "stool",
+			"license": "CC0-1.0",
+			"name": "Stool",
+			"path": "procedural://kit_models/stool",
+			"source": "procedural, max-animation-maker",
+			"style": "stylized",
+			"tags": [
+				"stool",
+				"seat",
+				"bar",
+				"stylized"
+			]
+		},
+		{
+			"anchors": [
+				{
+					"kind": "look_target",
+					"look_height": 0.75
+				}
+			],
+			"bounding_box": [
+				1.4,
+				0.756,
+				0.8
+			],
+			"category": "tables",
+			"id": "table_wood",
+			"license": "CC0-1.0",
+			"name": "Wooden Table",
+			"path": "procedural://kit_models/table_wood",
+			"source": "procedural, max-animation-maker",
+			"style": "stylized",
+			"tags": [
+				"table",
+				"wood",
+				"dining",
+				"desk",
+				"stylized"
+			]
+		}
+	],
+	"license": "CC0-1.0",
+	"schema_version": "1.0",
+	"source": "procedural, max-animation-maker",
+	"style": "stylized"
+}

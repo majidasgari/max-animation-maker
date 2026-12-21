@@ -320,6 +320,11 @@ static func set_dialogue(project: Dictionary, patch: Dictionary, location_dict: 
 					"Dialogue audio_cache_path must stay under user://audio_cache/, res://assets/audio/, or a safe project-relative audio path: %s" % raw_path,
 					MUSIC_ALLOWED_ROOTS
 				)
+			if not ProjectSerializer.is_safe_process_argument(raw_path):
+				return _err(
+					"Dialogue audio_cache_path contains characters that are unsafe for the render process: %s" % raw_path,
+					MUSIC_ALLOWED_ROOTS
+				)
 			merged["audio_cache_path"] = raw_path
 		else:
 			merged["audio_cache_path"] = ""
@@ -475,6 +480,11 @@ static func set_music(project: Dictionary, patch: Dictionary) -> Dictionary:
 		if not ProjectSerializer.new().is_safe_path(asset, allowed):
 			return _err(
 				"Music asset must stay under res://assets/audio/ or user://audio_cache/: %s" % asset,
+				MUSIC_ALLOWED_ROOTS
+			)
+		if not ProjectSerializer.is_safe_process_argument(asset):
+			return _err(
+				"Music asset path contains characters that are unsafe for the render process: %s" % asset,
 				MUSIC_ALLOWED_ROOTS
 			)
 		if not FileAccess.file_exists(asset):

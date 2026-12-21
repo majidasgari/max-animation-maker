@@ -64,6 +64,34 @@
       "license": "CC0-1.0",
       "source": "procedural, max-animation-maker",
       "notes": "10s seamless 22050Hz mono 16-bit loop generated in-house by tools/generate_starter_audio.gd; see assets/audio/CREDITS.md."
+    },
+    {
+      "name": "Procedural Starter Kit (14 CC0 furniture/decor models)",
+      "path": "assets/catalog/",
+      "license": "CC0-1.0",
+      "source": "procedural, max-animation-maker",
+      "notes": "Fourteen in-house primitive-mesh models (table, desk, chairs, stool, sofa, bookshelf, shelf unit, cabinet, lamps, rug, plant, crate) described in src/layout/kit_models.gd and measured into assets/catalog/starter_catalog.json by tools/generate_starter_kit.gd; see assets/catalog/CREDITS.md."
+    },
+    {
+      "name": "Poly Haven CC0 models/textures/HDRIs (optional runtime downloads, not bundled)",
+      "path": "user://catalog/polyhaven/ (runtime cache only)",
+      "license": "CC0-1.0",
+      "source": "https://polyhaven.com/a/<asset_id>",
+      "notes": "Downloaded on demand through the optional Phase 4 PolyHavenClient; each catalog row records its real CC0-1.0 license and source URL. No Poly Haven files are committed to the repository."
+    },
+    {
+      "name": "In-house SQLite Asset Catalog CLI",
+      "path": "tools/catalog/catalog_cli.py",
+      "license": "CC0-1.0",
+      "source": "procedural, max-animation-maker",
+      "notes": "Standard-library Python 3 CLI for the local Phase 4 SQLite catalog (init/seed, search, upsert, get)."
+    },
+    {
+      "name": "Poly Haven API response fixtures (test-only)",
+      "path": "tests/fixtures/",
+      "license": "CC0-1.0",
+      "source": "https://api.polyhaven.com/",
+      "notes": "Trimmed local JSON responses used for offline parser tests; underlying Poly Haven assets and metadata are CC0-1.0."
     }
   ],
   "external_binaries": [

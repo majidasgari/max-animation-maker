@@ -312,24 +312,50 @@ func _profile_value(profile: Dictionary, primary: String, fallback: String, _unu
 func _synthesize_espeak(text: String, voice: String, speed: float, pitch: int, output_path: String) -> Dictionary:
 	if voice.is_empty():
 		voice = "en-us"
+	if not _is_safe_espeak_voice(voice):
+		return {"ok": false, "error": "Unsafe espeak-ng voice name.", "valid_values": ["en-us", "en-gb", "en-us+m3"]}
 	var wpm := int(round(175.0 * speed))
+	# Text is delivered through stdin, never as a process argument. This keeps
+	# MCP dialogue text from being interpreted by the host command runner.
 	var args := PackedStringArray([
 		"-v", voice,
 		"-s", str(wpm),
 		"-p", str(pitch),
 		"-w", output_path,
-		text,
 	])
-	var output: Array = []
-	var code := OS.execute("espeak-ng", args, output, true)
-	if code != 0:
-		var detail := ""
-		for line in output:
-			detail += str(line)
-		return {"ok": false, "error": "espeak-ng failed (exit %d). %s" % [code, detail.strip_edges()]}
+	var pipe := OS.execute_with_pipe("espeak-ng", args, true)
+	if pipe.is_empty() or not pipe.has("stdio") or pipe.get("stdio") == null:
+		return {"ok": false, "error": "Failed to start espeak-ng."}
+	var stdio: FileAccess = pipe.get("stdio")
+	stdio.store_string(text)
+	stdio.close()
+	var pid := int(pipe.get("pid", -1))
+	var deadline := Time.get_ticks_msec() + 60000
+	while pid > 0 and OS.is_process_running(pid) and Time.get_ticks_msec() < deadline:
+		OS.delay_msec(10)
+	if pid > 0 and OS.is_process_running(pid):
+		OS.kill(pid)
+		return {"ok": false, "error": "espeak-ng timed out."}
+	var exit_code := OS.get_process_exit_code(pid) if pid > 0 else -1
+	if exit_code != 0:
+		var stderr_text := ""
+		if pipe.has("stderr") and pipe.get("stderr") != null:
+			stderr_text = (pipe.get("stderr") as FileAccess).get_as_text().strip_edges()
+		return {"ok": false, "error": "espeak-ng failed (exit %d). %s" % [exit_code, stderr_text]}
 	if not FileAccess.file_exists(output_path):
 		return {"ok": false, "error": "espeak-ng did not write an audio file."}
 	return {"ok": true, "error": ""}
+
+
+func _is_safe_espeak_voice(voice: String) -> bool:
+	if voice.is_empty() or voice.length() > 64:
+		return false
+	for i in range(voice.length()):
+		var c := voice.unicode_at(i)
+		var ok := (c >= 48 and c <= 57) or (c >= 65 and c <= 90) or (c >= 97 and c <= 122) or c == 95 or c == 45 or c == 43 or c == 46
+		if not ok:
+			return false
+	return true
 
 
 func _synthesize_piper(text: String, output_path: String) -> Dictionary:

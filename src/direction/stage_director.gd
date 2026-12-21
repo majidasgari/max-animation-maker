@@ -13,11 +13,18 @@ const PROJECT_PATH := "user://projects/current.studio.json"
 const PROJECT_ALLOWED_ROOT := "user://projects/"
 const CHARACTER_STARTER_DIR := "res://assets/starter_characters/"
 const CHARACTER_USER_DIR := "user://characters/"
+const LOCATION_USER_ROOT := "user://locations/"
+const LOCATION_SOURCE := "procedural, max-animation-maker"
+const LOCATION_LICENSE := "CC0-1.0"
+const ANCHOR_EDIT_KINDS := ["sit", "lean_surface", "stand", "look_target"]
+const PLACE_SOURCES := ["local", "auto"]
 
 var studio_core: StudioCore
 var character_engine: CharacterEngine
 var location_catalog: LocationCatalog
 var scene_manager: SceneManager
+var asset_catalog: AssetCatalog
+var polyhaven_client: PolyHavenClient
 var anchor_system: AnchorSystem = AnchorSystem.new()
 var action_executor: ActionExecutor
 var camera_director: CameraDirector
@@ -417,11 +424,300 @@ class SetMusicCommand extends StudioCommand:
 		director_ref.project_changed.emit(director_ref.studio_core.project_state.duplicate(true))
 		return {"ok": true, "error": ""}
 
+class BuildRoomLayoutCommand extends StudioCommand:
+	var director_ref: StageDirector
+	var args: Dictionary
+	var candidate_location: Dictionary = {}
+	var candidate_layout: Dictionary = {}
+	var candidate_slug: String = ""
+	var candidate_path: String = ""
+	var output: Dictionary = {}
+	var previous_exists: bool = false
+	var previous_text: String = ""
+
+	func _init(p_director: StageDirector, p_args: Dictionary, p_source: String = "mcp") -> void:
+		command_name = "build_room_layout"
+		source = p_source
+		director_ref = p_director
+		args = p_args.duplicate(true)
+
+	func validate() -> Dictionary:
+		if director_ref == null:
+			return {"ok": false, "error": "StageDirector is null.", "valid_values": []}
+		var built := director_ref._build_room_layout_candidate(args)
+		if not bool(built.get("ok", false)):
+			return {
+				"ok": false,
+				"error": str(built.get("error", "")),
+				"valid_values": built.get("valid_values", []),
+			}
+		candidate_location = (built.get("location", {}) as Dictionary).duplicate(true)
+		candidate_layout = (built.get("layout", {}) as Dictionary).duplicate(true)
+		candidate_slug = str(built.get("slug", ""))
+		candidate_path = str(built.get("path", ""))
+		output = (built.get("output", {}) as Dictionary).duplicate(true)
+		metadata = {"location_id": str(candidate_location.get("id", "")), "name": str(candidate_location.get("name", ""))}
+		return {"ok": true, "error": "", "valid_values": []}
+
+	func execute() -> Dictionary:
+		if director_ref == null:
+			return {"ok": false, "error": "StageDirector is null.", "valid_values": [], "data": {}}
+		if candidate_location.is_empty():
+			var built = validate()
+			if not bool(built.get("ok", false)):
+				return {"ok": false, "error": str(built.get("error", "")), "valid_values": built.get("valid_values", []), "data": {}}
+		previous_exists = FileAccess.file_exists(candidate_path)
+		previous_text = director_ref._read_text_file(candidate_path) if previous_exists else ""
+		var write_result := director_ref._write_location_file(candidate_path, candidate_location)
+		if not bool(write_result.get("ok", false)):
+			return {"ok": false, "error": str(write_result.get("error", "")), "valid_values": [], "data": {}}
+		director_ref.location_catalog.refresh()
+		director_ref.project_changed.emit(director_ref.studio_core.project_state.duplicate(true))
+		var result := output.duplicate(true)
+		result["ok"] = true
+		result["error"] = ""
+		result["location_id"] = str(candidate_location.get("id", ""))
+		result["name"] = str(candidate_location.get("name", ""))
+		result["slug"] = candidate_slug
+		result["scene_path"] = str(candidate_location.get("scene_path", ""))
+		result["path"] = candidate_path
+		return result
+
+	func undo() -> Dictionary:
+		if director_ref == null:
+			return {"ok": false, "error": "StageDirector is null."}
+		var restored := director_ref._restore_location_file(candidate_path, previous_exists, previous_text)
+		director_ref.location_catalog.refresh()
+		director_ref.project_changed.emit(director_ref.studio_core.project_state.duplicate(true))
+		if not bool(restored.get("ok", false)):
+			return restored
+		return {"ok": true, "error": ""}
+
+
+class PlacePropCommand extends StudioCommand:
+	var director_ref: StageDirector
+	var args: Dictionary
+	var target_location_id: String = ""
+	var candidate_location: Dictionary = {}
+	var candidate_path: String = ""
+	var candidate_output: Dictionary = {}
+	var previous_exists: bool = false
+	var previous_text: String = ""
+
+	func _init(p_director: StageDirector, p_args: Dictionary, p_source: String = "mcp") -> void:
+		command_name = "search_and_place_prop"
+		source = p_source
+		director_ref = p_director
+		args = p_args.duplicate(true)
+
+	func validate() -> Dictionary:
+		if director_ref == null:
+			return {"ok": false, "error": "StageDirector is null.", "valid_values": []}
+		var checked := director_ref._validate_place_prop_args(args)
+		if not bool(checked.get("ok", false)):
+			return {
+				"ok": false,
+				"error": str(checked.get("error", "")),
+				"valid_values": checked.get("valid_values", []),
+			}
+		target_location_id = str(checked.get("location_id", ""))
+		metadata = {"location_id": target_location_id}
+		return {"ok": true, "error": "", "valid_values": []}
+
+	func execute() -> Dictionary:
+		if director_ref == null:
+			return {"ok": false, "error": "StageDirector is null.", "valid_values": [], "data": {}}
+		if candidate_location.is_empty():
+			var checked = validate()
+			if not bool(checked.get("ok", false)):
+				return {"ok": false, "error": str(checked.get("error", "")), "valid_values": checked.get("valid_values", []), "data": {}}
+			var built := director_ref._build_place_prop_candidate(args, target_location_id)
+			if not bool(built.get("ok", false)):
+				return {"ok": false, "error": str(built.get("error", "")), "valid_values": built.get("valid_values", []), "data": {}}
+			candidate_location = (built.get("location", {}) as Dictionary).duplicate(true)
+			candidate_path = str(built.get("path", ""))
+			candidate_output = (built.get("output", {}) as Dictionary).duplicate(true)
+		previous_exists = FileAccess.file_exists(candidate_path)
+		previous_text = director_ref._read_text_file(candidate_path) if previous_exists else ""
+		var write_result := director_ref._write_location_file(candidate_path, candidate_location)
+		if not bool(write_result.get("ok", false)):
+			return {"ok": false, "error": str(write_result.get("error", "")), "valid_values": [], "data": {}}
+		director_ref.location_catalog.refresh()
+		var apply_ok := true
+		var apply_error := ""
+		if str(director_ref.studio_core.project_state.get("location_id", "")) == target_location_id:
+			var applied := director_ref._apply_project_to_scene()
+			apply_ok = bool(applied.get("ok", false))
+			apply_error = str(applied.get("error", ""))
+		if not apply_ok:
+			director_ref._restore_location_file(candidate_path, previous_exists, previous_text)
+			director_ref.location_catalog.refresh()
+			if str(director_ref.studio_core.project_state.get("location_id", "")) == target_location_id:
+				director_ref._apply_project_to_scene()
+			return {"ok": false, "error": "Could not refresh generated scene: %s" % apply_error, "valid_values": [], "data": {}}
+		director_ref.project_changed.emit(director_ref.studio_core.project_state.duplicate(true))
+		var result := candidate_output.duplicate(true)
+		result["ok"] = true
+		result["error"] = ""
+		result["location_id"] = target_location_id
+		return result
+
+	func undo() -> Dictionary:
+		if director_ref == null:
+			return {"ok": false, "error": "StageDirector is null."}
+		var restored := director_ref._restore_location_file(candidate_path, previous_exists, previous_text)
+		director_ref.location_catalog.refresh()
+		if str(director_ref.studio_core.project_state.get("location_id", "")) == target_location_id:
+			director_ref._apply_project_to_scene()
+		director_ref.project_changed.emit(director_ref.studio_core.project_state.duplicate(true))
+		if not bool(restored.get("ok", false)):
+			return restored
+		return {"ok": true, "error": ""}
+
+
+class AddAnchorCommand extends StudioCommand:
+	var director_ref: StageDirector
+	var args: Dictionary
+	var target_location_id: String = ""
+	var overlay_before: Array = []
+	var overlay_after: Array = []
+	var candidate_output: Dictionary = {}
+	var anchor: Dictionary = {}
+
+	func _init(p_director: StageDirector, p_args: Dictionary, p_source: String = "mcp") -> void:
+		command_name = "add_anchor"
+		source = p_source
+		director_ref = p_director
+		args = p_args.duplicate(true)
+
+	func validate() -> Dictionary:
+		if director_ref == null:
+			return {"ok": false, "error": "StageDirector is null.", "valid_values": []}
+		var built := director_ref._build_add_anchor_candidate(args)
+		if not bool(built.get("ok", false)):
+			return {
+				"ok": false,
+				"error": str(built.get("error", "")),
+				"valid_values": built.get("valid_values", []),
+			}
+		target_location_id = str(built.get("location_id", ""))
+		overlay_before = (built.get("overlay_before", []) as Array).duplicate(true)
+		overlay_after = (built.get("overlay_after", []) as Array).duplicate(true)
+		anchor = (built.get("anchor", {}) as Dictionary).duplicate(true)
+		candidate_output = (built.get("output", {}) as Dictionary).duplicate(true)
+		metadata = {"location_id": target_location_id, "anchor_id": str(anchor.get("id", "")), "kind": str(anchor.get("kind", ""))}
+		return {"ok": true, "error": "", "valid_values": []}
+
+	func execute() -> Dictionary:
+		if director_ref == null:
+			return {"ok": false, "error": "StageDirector is null.", "valid_values": [], "data": {}}
+		if anchor.is_empty():
+			var checked = validate()
+			if not bool(checked.get("ok", false)):
+				return {"ok": false, "error": str(checked.get("error", "")), "valid_values": checked.get("valid_values", []), "data": {}}
+		var saved := director_ref.location_catalog.save_anchor_overlay(target_location_id, overlay_after)
+		if not bool(saved.get("ok", false)):
+			return {"ok": false, "error": str(saved.get("error", "")), "valid_values": [], "data": {}}
+		director_ref.location_catalog.refresh()
+		if str(director_ref.studio_core.project_state.get("location_id", "")) == target_location_id:
+			director_ref._apply_project_to_scene()
+		director_ref.project_changed.emit(director_ref.studio_core.project_state.duplicate(true))
+		var result := candidate_output.duplicate(true)
+		result["ok"] = true
+		result["error"] = ""
+		result["location_id"] = target_location_id
+		return result
+
+	func undo() -> Dictionary:
+		if director_ref == null:
+			return {"ok": false, "error": "StageDirector is null."}
+		if overlay_before.is_empty():
+			director_ref.location_catalog.delete_anchor_overlay(target_location_id)
+		else:
+			director_ref.location_catalog.save_anchor_overlay(target_location_id, overlay_before)
+		director_ref.location_catalog.refresh()
+		if str(director_ref.studio_core.project_state.get("location_id", "")) == target_location_id:
+			director_ref._apply_project_to_scene()
+		director_ref.project_changed.emit(director_ref.studio_core.project_state.duplicate(true))
+		return {"ok": true, "error": ""}
+
+
+class RemoveAnchorCommand extends StudioCommand:
+	var director_ref: StageDirector
+	var args: Dictionary
+	var target_location_id: String = ""
+	var overlay_before: Array = []
+	var overlay_after: Array = []
+	var candidate_output: Dictionary = {}
+
+	func _init(p_director: StageDirector, p_args: Dictionary, p_source: String = "mcp") -> void:
+		command_name = "remove_anchor"
+		source = p_source
+		director_ref = p_director
+		args = p_args.duplicate(true)
+
+	func validate() -> Dictionary:
+		if director_ref == null:
+			return {"ok": false, "error": "StageDirector is null.", "valid_values": []}
+		var built := director_ref._build_remove_anchor_candidate(args)
+		if not bool(built.get("ok", false)):
+			return {
+				"ok": false,
+				"error": str(built.get("error", "")),
+				"valid_values": built.get("valid_values", []),
+			}
+		target_location_id = str(built.get("location_id", ""))
+		overlay_before = (built.get("overlay_before", []) as Array).duplicate(true)
+		overlay_after = (built.get("overlay_after", []) as Array).duplicate(true)
+		candidate_output = (built.get("output", {}) as Dictionary).duplicate(true)
+		metadata = {"location_id": target_location_id, "anchor_id": str(args.get("anchor_id", ""))}
+		return {"ok": true, "error": "", "valid_values": []}
+
+	func execute() -> Dictionary:
+		if director_ref == null:
+			return {"ok": false, "error": "StageDirector is null.", "valid_values": [], "data": {}}
+		if candidate_output.is_empty():
+			var checked = validate()
+			if not bool(checked.get("ok", false)):
+				return {"ok": false, "error": str(checked.get("error", "")), "valid_values": checked.get("valid_values", []), "data": {}}
+		if overlay_after.is_empty():
+			director_ref.location_catalog.delete_anchor_overlay(target_location_id)
+		else:
+			var saved := director_ref.location_catalog.save_anchor_overlay(target_location_id, overlay_after)
+			if not bool(saved.get("ok", false)):
+				return {"ok": false, "error": str(saved.get("error", "")), "valid_values": [], "data": {}}
+		director_ref.location_catalog.refresh()
+		if str(director_ref.studio_core.project_state.get("location_id", "")) == target_location_id:
+			director_ref._apply_project_to_scene()
+		director_ref.project_changed.emit(director_ref.studio_core.project_state.duplicate(true))
+		var result := candidate_output.duplicate(true)
+		result["ok"] = true
+		result["error"] = ""
+		result["location_id"] = target_location_id
+		return result
+
+	func undo() -> Dictionary:
+		if director_ref == null:
+			return {"ok": false, "error": "StageDirector is null."}
+		if overlay_before.is_empty():
+			director_ref.location_catalog.delete_anchor_overlay(target_location_id)
+		else:
+			director_ref.location_catalog.save_anchor_overlay(target_location_id, overlay_before)
+		director_ref.location_catalog.refresh()
+		if str(director_ref.studio_core.project_state.get("location_id", "")) == target_location_id:
+			director_ref._apply_project_to_scene()
+		director_ref.project_changed.emit(director_ref.studio_core.project_state.duplicate(true))
+		return {"ok": true, "error": ""}
+
+
 func _init(p_core: StudioCore = null, p_engine: CharacterEngine = null, p_catalog: LocationCatalog = null) -> void:
 	studio_core = p_core if p_core != null else StudioCore.new()
 	character_engine = p_engine if p_engine != null else CharacterEngine.new(studio_core)
 	location_catalog = p_catalog if p_catalog != null else LocationCatalog.new()
+	asset_catalog = AssetCatalog.new()
+	polyhaven_client = PolyHavenClient.new()
 	scene_manager = SceneManager.new()
+	scene_manager.asset_catalog = asset_catalog
 	scene_manager.name = "StageSceneManager"
 	action_executor = ActionExecutor.new(scene_manager)
 	camera_director = CameraDirector.new()
@@ -506,6 +802,22 @@ func set_music(args: Dictionary, source: String = "mcp") -> Dictionary:
 	return studio_core.command_bus.dispatch(SetMusicCommand.new(self, args, source))
 
 
+func build_room_layout(args: Dictionary, source: String = "mcp") -> Dictionary:
+	return studio_core.command_bus.dispatch(BuildRoomLayoutCommand.new(self, args, source))
+
+
+func search_and_place_prop(args: Dictionary, source: String = "mcp") -> Dictionary:
+	return studio_core.command_bus.dispatch(PlacePropCommand.new(self, args, source))
+
+
+func add_anchor(args: Dictionary, source: String = "mcp") -> Dictionary:
+	return studio_core.command_bus.dispatch(AddAnchorCommand.new(self, args, source))
+
+
+func remove_anchor(args: Dictionary, source: String = "mcp") -> Dictionary:
+	return studio_core.command_bus.dispatch(RemoveAnchorCommand.new(self, args, source))
+
+
 func set_render_viewport(viewport: SubViewport) -> void:
 	render_viewport = viewport
 
@@ -571,6 +883,12 @@ func render_video(args: Dictionary, source: String = "mcp") -> Dictionary:
 				"error": "output_name must be a simple file name without path separators.",
 				"valid_values": [],
 			}
+		if not ProjectSerializer.is_safe_process_argument(output_name):
+			return {
+				"ok": false,
+				"error": "output_name contains characters that are unsafe for the render process.",
+				"valid_values": [],
+			}
 		if not output_name.to_lower().ends_with(".mp4"):
 			output_name += ".mp4"
 		output_path = VideoExporter.RENDERS_ROOT + output_name
@@ -578,6 +896,12 @@ func render_video(args: Dictionary, source: String = "mcp") -> Dictionary:
 		return {
 			"ok": false,
 			"error": "Output path must stay under user://renders/: %s" % output_path,
+			"valid_values": [VideoExporter.RENDERS_ROOT],
+		}
+	if not ProjectSerializer.is_safe_process_argument(output_path):
+		return {
+			"ok": false,
+			"error": "Output path contains characters that are unsafe for the render process.",
 			"valid_values": [VideoExporter.RENDERS_ROOT],
 		}
 	var beats: Variant = studio_core.project_state.get("beats", [])
@@ -1107,6 +1431,672 @@ func _build_music_candidate(args: Dictionary) -> Dictionary:
 	}
 
 
+func _build_room_layout_candidate(args: Dictionary) -> Dictionary:
+	var display_name := str(args.get("name", "")).strip_edges()
+	if display_name.is_empty():
+		return {"ok": false, "error": "Parameter 'name' is required.", "valid_values": ["name"]}
+	var layout: Dictionary = {
+		"room_size": args.get("room_size", LayoutDSL.DEFAULT_ROOM_SIZE.duplicate()),
+		"style": args.get("style", LayoutDSL.DEFAULT_STYLE),
+		"wall_color": args.get("wall_color", LayoutDSL.DEFAULT_WALL_COLOR),
+		"floor_color": args.get("floor_color", LayoutDSL.DEFAULT_FLOOR_COLOR),
+		"ceiling_color": args.get("ceiling_color", LayoutDSL.DEFAULT_CEILING_COLOR),
+		"doors": args.get("doors", [{"wall": "north", "offset": 0.5, "width": LayoutDSL.DEFAULT_DOOR_WIDTH}]) if args.has("doors") else [{"wall": "north", "offset": 0.5, "width": LayoutDSL.DEFAULT_DOOR_WIDTH}],
+		"windows": args.get("windows", []) if args.has("windows") else [],
+		"props": args.get("props", []) if args.has("props") else [],
+	}
+	layout = LayoutDSL.normalize_layout(layout)
+	var validation := LayoutDSL.validate_layout(layout)
+	if not bool(validation.get("ok", false)):
+		return {
+			"ok": false,
+			"error": str(validation.get("error", "")),
+			"valid_values": validation.get("valid_values", []),
+		}
+	var metadata := asset_catalog.get_all_metadata()
+	if metadata.is_empty() and not (layout.get("props", []) as Array).is_empty():
+		return {
+			"ok": false,
+			"error": "Asset catalog is unavailable. Ensure Python 3 and tools/catalog/catalog_cli.py are available. %s" % asset_catalog.last_error,
+			"valid_values": [],
+		}
+	var solved := ConstraintSolver.solve(layout, metadata)
+	if not bool(solved.get("ok", false)):
+		return {
+			"ok": false,
+			"error": str(solved.get("error", "")),
+			"valid_values": solved.get("valid_values", []),
+		}
+	var placement_validation := LayoutDSL.validate_layout_placement(layout, solved)
+	if not bool(placement_validation.get("ok", false)):
+		return {
+			"ok": false,
+			"error": str(placement_validation.get("error", "")),
+			"valid_values": placement_validation.get("valid_values", []),
+		}
+	var slug := _unique_location_slug(display_name)
+	var location_id := "loc_" + slug
+	var presets: Variant = args.get("lighting_presets", ["morning", "sunset", "night"])
+	if not (presets is Array):
+		return {
+			"ok": false,
+			"error": "Parameter 'lighting_presets' must be an array.",
+			"valid_values": BeatTimeline.LIGHTING_PRESETS.duplicate(),
+		}
+	var location: Dictionary = {
+		"schema_version": LocationCatalog.SCHEMA_VERSION,
+		"id": location_id,
+		"name": display_name,
+		"scene_path": "generated://" + slug,
+		"style": str(layout.get("style", LayoutDSL.DEFAULT_STYLE)),
+		"license": LOCATION_LICENSE,
+		"source": LOCATION_SOURCE,
+		"lighting_presets": (presets as Array).duplicate(),
+		"anchors": (solved.get("anchors", []) as Array).duplicate(true),
+		"layout": layout.duplicate(true),
+	}
+	var location_validation := location_catalog.validate_location(location)
+	if not bool(location_validation.get("ok", false)):
+		return {
+			"ok": false,
+			"error": str(location_validation.get("error", "")),
+			"valid_values": location_validation.get("valid_values", []),
+		}
+	var path := _location_user_path(slug)
+	var compact_anchors: Array = []
+	for anchor in location.get("anchors", []):
+		if anchor is Dictionary:
+			compact_anchors.append({
+				"id": str(anchor.get("id", "")),
+				"kind": str(anchor.get("kind", "")),
+				"label": str(anchor.get("label", "")),
+			})
+	var placements: Array = solved.get("placements", []) if solved.get("placements", []) is Array else []
+	return {
+		"ok": true,
+		"location": location,
+		"layout": layout,
+		"slug": slug,
+		"path": path,
+		"output": {
+			"location_id": location_id,
+			"name": display_name,
+			"anchors_count": (solved.get("anchors", []) as Array).size(),
+			"anchors": compact_anchors,
+			"props_count": placements.size(),
+			"placements": placements,
+			"warnings": (solved.get("warnings", []) as Array).duplicate(),
+		},
+	}
+
+
+func _unique_location_slug(display_name: String) -> String:
+	var base := LayoutDSL.slugify(display_name)
+	if base.is_empty():
+		base = "room"
+	var candidate := base
+	var suffix := 2
+	while location_catalog.has_location("loc_" + candidate) or FileAccess.file_exists(_location_user_path(candidate)):
+		candidate = "%s_%d" % [base, suffix]
+		suffix += 1
+	return candidate
+
+
+func _location_user_path(slug: String) -> String:
+	return LOCATION_USER_ROOT + slug + "/" + slug + ".location.json"
+
+
+func _write_location_file(path: String, location: Dictionary) -> Dictionary:
+	var serializer := ProjectSerializer.new()
+	if not serializer.is_safe_path(path, PackedStringArray([LOCATION_USER_ROOT])) or not path.ends_with(".location.json"):
+		return {"ok": false, "error": "Location path must stay under user://locations/: %s" % path}
+	var directory := path.get_base_dir()
+	if not directory.is_empty():
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(directory))
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	if file == null:
+		return {"ok": false, "error": "Could not write location file: %s" % path}
+	file.store_string(JSON.stringify(location, "\t"))
+	file.close()
+	return {"ok": true, "error": "", "path": path}
+
+
+func _restore_location_file(path: String, existed: bool, text: String) -> Dictionary:
+	var serializer := ProjectSerializer.new()
+	if not serializer.is_safe_path(path, PackedStringArray([LOCATION_USER_ROOT])) or not path.ends_with(".location.json"):
+		return {"ok": false, "error": "Location path must stay under user://locations/: %s" % path}
+	if existed:
+		var directory := path.get_base_dir()
+		if not directory.is_empty():
+			DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(directory))
+		var file := FileAccess.open(path, FileAccess.WRITE)
+		if file == null:
+			return {"ok": false, "error": "Could not restore location file: %s" % path}
+		file.store_string(text)
+		file.close()
+		return {"ok": true, "error": ""}
+	if FileAccess.file_exists(path):
+		var remove_err := DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+		if remove_err != OK:
+			return {"ok": false, "error": "Could not remove generated location file: %s" % path}
+	var directory := path.get_base_dir()
+	if not directory.is_empty() and DirAccess.dir_exists_absolute(ProjectSettings.globalize_path(directory)):
+		var dir := DirAccess.open(directory)
+		if dir != null:
+			var children := dir.get_files()
+			if children.is_empty():
+				DirAccess.remove_absolute(ProjectSettings.globalize_path(directory))
+	return {"ok": true, "error": ""}
+
+
+func _read_text_file(path: String) -> String:
+	if not FileAccess.file_exists(path):
+		return ""
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		return ""
+	var text := file.get_as_text()
+	file.close()
+	return text
+
+
+func _required_layout_location_ids() -> Array:
+	var out: Array = []
+	for location_id in location_catalog.get_all_location_ids():
+		var location := location_catalog.get_location(str(location_id))
+		if location.get("layout", null) is Dictionary:
+			out.append(str(location_id))
+	return out
+
+
+func _validate_place_prop_args(args: Dictionary) -> Dictionary:
+	var query := str(args.get("query", "")).strip_edges()
+	if query.is_empty():
+		return {"ok": false, "error": "Parameter 'query' is required.", "valid_values": []}
+	var source := str(args.get("source", "auto")).strip_edges().to_lower()
+	if source not in PLACE_SOURCES:
+		return {"ok": false, "error": "Unsupported prop source '%s'." % source, "valid_values": PLACE_SOURCES.duplicate()}
+	if args.has("place") and not (args.get("place") is Dictionary):
+		return {"ok": false, "error": "Parameter 'place' must be an object.", "valid_values": []}
+	var target_id := str(args.get("location_id", "")).strip_edges()
+	if target_id.is_empty():
+		target_id = str(studio_core.project_state.get("location_id", "")).strip_edges()
+	if target_id.is_empty():
+		return {
+			"ok": false,
+			"error": "No target location. Call setup_scene or pass location_id of a Layout DSL location.",
+			"valid_values": _required_layout_location_ids(),
+		}
+	if not location_catalog.has_location(target_id):
+		return {
+			"ok": false,
+			"error": "Unknown location_id '%s'." % target_id,
+			"valid_values": location_catalog.get_all_location_ids(),
+		}
+	var location := location_catalog.get_location(target_id)
+	if not (location.get("layout", null) is Dictionary):
+		return {
+			"ok": false,
+			"error": "Location '%s' has no Layout DSL layout. Call build_room_layout first or pass location_id of a generated location." % target_id,
+			"valid_values": _required_layout_location_ids(),
+		}
+	if not str(location.get("scene_path", "")).begins_with("generated://"):
+		return {
+			"ok": false,
+			"error": "Location '%s' is not a generated Layout DSL location." % target_id,
+			"valid_values": _required_layout_location_ids(),
+		}
+	return {"ok": true, "location_id": target_id}
+
+
+func _build_place_prop_candidate(args: Dictionary, target_location_id: String) -> Dictionary:
+	var location := location_catalog.get_location(target_location_id)
+	if location.is_empty():
+		return {"ok": false, "error": "Unknown location_id '%s'." % target_location_id, "valid_values": location_catalog.get_all_location_ids()}
+	var layout: Dictionary = (location.get("layout", {}) as Dictionary).duplicate(true)
+	var resolved := _resolve_place_asset(args)
+	if not bool(resolved.get("ok", false)):
+		return resolved
+	var asset_id := str(resolved.get("asset_id", ""))
+	var item: Dictionary = resolved.get("item", {}) if resolved.get("item", null) is Dictionary else {}
+	var prop_id := _unique_prop_id(layout, asset_id)
+	var prop: Dictionary = {"asset": asset_id, "id": prop_id}
+	var place: Dictionary = args.get("place", {}) if args.get("place", null) is Dictionary else {}
+	for key in ["against_wall", "near", "facing", "offset", "position", "rotation_deg"]:
+		if place.has(key):
+			prop[key] = place[key]
+	if not (layout.get("props", null) is Array):
+		layout["props"] = []
+	(layout.get("props", []) as Array).append(prop)
+	layout = LayoutDSL.normalize_layout(layout)
+	var layout_validation := LayoutDSL.validate_layout(layout)
+	if not bool(layout_validation.get("ok", false)):
+		return {
+			"ok": false,
+			"error": str(layout_validation.get("error", "")),
+			"valid_values": layout_validation.get("valid_values", []),
+		}
+	var metadata := asset_catalog.get_all_metadata()
+	if not metadata.has(asset_id):
+		return {"ok": false, "error": "Asset '%s' is missing from the catalog." % asset_id, "valid_values": metadata.keys()}
+	var solved := ConstraintSolver.solve(layout, metadata)
+	if not bool(solved.get("ok", false)):
+		return {
+			"ok": false,
+			"error": str(solved.get("error", "")),
+			"valid_values": solved.get("valid_values", []),
+		}
+	var placement_validation := LayoutDSL.validate_layout_placement(layout, solved)
+	if not bool(placement_validation.get("ok", false)):
+		return {
+			"ok": false,
+			"error": str(placement_validation.get("error", "")),
+			"valid_values": placement_validation.get("valid_values", []),
+		}
+	var placed_found := false
+	for placement_variant in solved.get("placements", []):
+		if placement_variant is Dictionary and str(placement_variant.get("id", "")) == prop_id:
+			placed_found = true
+			break
+	if not placed_found:
+		return {
+			"ok": false,
+			"error": "The solver could not fit '%s' into the target room without overlap or blocking a doorway." % asset_id,
+			"valid_values": [],
+		}
+	var anchors: Array = solved.get("anchors", []) if solved.get("anchors", []) is Array else []
+	location["layout"] = layout.duplicate(true)
+	location["anchors"] = anchors.duplicate(true)
+	var location_validation := location_catalog.validate_location(location)
+	if not bool(location_validation.get("ok", false)):
+		return {
+			"ok": false,
+			"error": str(location_validation.get("error", "")),
+			"valid_values": location_validation.get("valid_values", []),
+		}
+	var scene_path := str(location.get("scene_path", ""))
+	if not scene_path.begins_with("generated://"):
+		return {"ok": false, "error": "Generated location scene_path is invalid.", "valid_values": []}
+	var slug := scene_path.substr("generated://".length())
+	var path := _location_user_path(slug)
+	var placed_info := {
+		"id": prop_id,
+		"asset": asset_id,
+		"source": str(item.get("source", "")),
+		"license": str(item.get("license", "")),
+		"style": str(item.get("style", "")),
+	}
+	return {
+		"ok": true,
+		"location": location,
+		"path": path,
+		"output": {
+			"placed": placed_info,
+			"warnings": (solved.get("warnings", []) as Array).duplicate(),
+			"anchors_count": anchors.size(),
+		},
+	}
+
+
+func _resolve_place_asset(args: Dictionary) -> Dictionary:
+	var requested_id := str(args.get("asset_id", "")).strip_edges()
+	if not requested_id.is_empty():
+		var got: Dictionary = asset_catalog.get(requested_id)
+		if not bool(got.get("ok", false)):
+			return {
+				"ok": false,
+				"error": str(got.get("error", "Unknown asset '%s'." % requested_id)),
+				"valid_values": asset_catalog.get_all_metadata().keys(),
+			}
+		return {"ok": true, "asset_id": requested_id, "item": got.get("item", {})}
+	var filters: Dictionary = {}
+	if args.has("style"):
+		filters["style"] = str(args.get("style", ""))
+	if args.has("category"):
+		filters["category"] = str(args.get("category", ""))
+	if args.has("max_size") and args.get("max_size") != null:
+		filters["max_size"] = float(args.get("max_size", 0.0))
+	var query := str(args.get("query", ""))
+	var local := asset_catalog.search(query, filters)
+	if not bool(local.get("ok", false)):
+		return {"ok": false, "error": str(local.get("error", "Asset catalog search failed.")), "valid_values": []}
+	var local_items: Array = local.get("items", []) if local.get("items", []) is Array else []
+	if not local_items.is_empty():
+		var chosen: Dictionary = local_items[0]
+		return {"ok": true, "asset_id": str(chosen.get("id", "")), "item": chosen}
+	var source := str(args.get("source", "auto")).strip_edges().to_lower()
+	if source != "auto":
+		return {
+			"ok": false,
+			"error": "No local catalog asset matched query '%s'." % query,
+			"valid_values": asset_catalog.get_all_metadata().keys(),
+		}
+	var online := polyhaven_client.search_assets(query, "models")
+	if not bool(online.get("ok", false)):
+		return {
+			"ok": false,
+			"error": "Poly Haven search failed: %s" % str(online.get("error", "unknown network error")),
+			"valid_values": [],
+		}
+	var online_items: Array = online.get("items", []) if online.get("items", []) is Array else []
+	if online_items.is_empty():
+		return {"ok": false, "error": "Poly Haven returned no models for query '%s'." % query, "valid_values": []}
+	var selected: Dictionary = online_items[0]
+	var polyhaven_id := str(selected.get("id", ""))
+	if polyhaven_id.is_empty():
+		return {"ok": false, "error": "Poly Haven returned an item without an id.", "valid_values": []}
+	var files := polyhaven_client.get_files(polyhaven_id, "models")
+	if not bool(files.get("ok", false)):
+		return {"ok": false, "error": "Poly Haven files lookup failed: %s" % str(files.get("error", "")), "valid_values": []}
+	var downloaded := polyhaven_client.download_asset(
+		polyhaven_id,
+		str(files.get("file_url", files.get("url", ""))),
+		"",
+		files.get("include", []) if files.get("include", []) is Array else []
+	)
+	if not bool(downloaded.get("ok", false)):
+		return {"ok": false, "error": "Poly Haven download failed: %s" % str(downloaded.get("error", "")), "valid_values": []}
+	var dimensions: Variant = selected.get("dimensions_mm", null)
+	var bounding_box := [0.5, 0.5, 0.5]
+	if dimensions is Array and (dimensions as Array).size() == 3:
+		bounding_box = PolyHavenClient.dimensions_mm_to_godot_bounding_box(dimensions)
+	var tags: Array = []
+	if selected.get("tags", null) is Array:
+		tags.append_array(selected.get("tags"))
+	if selected.get("categories", null) is Array:
+		tags.append_array(selected.get("categories"))
+	var item: Dictionary = {
+		"id": polyhaven_id,
+		"name": str(selected.get("name", polyhaven_id)),
+		"category": "prop",
+		"style": "realistic",
+		"tags": tags,
+		"bounding_box": bounding_box,
+		"license": PolyHavenClient.LICENSE,
+		"source": PolyHavenClient.SOURCE_PREFIX + polyhaven_id,
+		"path": str(downloaded.get("path", "")),
+		"anchors": [],
+	}
+	if dimensions is Array and (dimensions as Array).size() == 3:
+		item["dimensions_mm"] = (dimensions as Array).duplicate()
+	var upserted := asset_catalog.upsert(item)
+	if not bool(upserted.get("ok", false)):
+		return {"ok": false, "error": "Could not store the Poly Haven asset in the catalog: %s" % str(upserted.get("error", "")), "valid_values": []}
+	return {"ok": true, "asset_id": polyhaven_id, "item": upserted.get("item", item)}
+
+
+func _unique_prop_id(layout: Dictionary, asset_id: String) -> String:
+	var base := LayoutDSL.slugify(asset_id)
+	if base.is_empty():
+		base = "prop"
+	var used: Dictionary = {}
+	if layout.get("props", null) is Array:
+		for prop in layout.get("props", []):
+			if prop is Dictionary:
+				used[str(prop.get("id", ""))] = true
+	var candidate := base
+	var suffix := 2
+	while used.has(candidate):
+		candidate = "%s_%d" % [base, suffix]
+		suffix += 1
+	return candidate
+
+
+func _build_add_anchor_candidate(args: Dictionary) -> Dictionary:
+	var target_result := _anchor_location_target(args)
+	if not bool(target_result.get("ok", false)):
+		return target_result
+	var location_id := str(target_result.get("location_id", ""))
+	var location: Dictionary = target_result.get("location", {})
+	var kind := str(args.get("kind", "")).strip_edges().to_lower()
+	if kind not in ANCHOR_EDIT_KINDS:
+		return {
+			"ok": false,
+			"error": "Unsupported anchor kind '%s'." % kind,
+			"valid_values": ANCHOR_EDIT_KINDS.duplicate(),
+		}
+	var position_value: Variant = args.get("position", null)
+	if not (position_value is Array) or (position_value as Array).size() != 3:
+		return {"ok": false, "error": "Anchor position must be a 3-number array [x,y,z].", "valid_values": []}
+	for value in position_value:
+		if not _is_number(value):
+			return {"ok": false, "error": "Anchor position must contain numbers.", "valid_values": []}
+	var position_array: Array = (position_value as Array).duplicate()
+	var forward_array: Array = []
+	if args.has("forward") and args.get("forward") != null:
+		var forward_value: Variant = args.get("forward")
+		if not (forward_value is Array) or (forward_value as Array).size() != 3:
+			return {"ok": false, "error": "Anchor forward must be a 3-number array [x,0,z].", "valid_values": []}
+		for value in forward_value:
+			if not _is_number(value):
+				return {"ok": false, "error": "Anchor forward must contain numbers.", "valid_values": []}
+		forward_array = (forward_value as Array).duplicate()
+	else:
+		forward_array = _compute_anchor_forward(kind, position_array, location)
+	var overlay_before := location_catalog.read_anchor_overlay(location_id)
+	var anchor_index := _next_user_anchor_number(location)
+	var anchor_id := "user_%d" % anchor_index
+	var label := str(args.get("label", "")).strip_edges()
+	if label.is_empty():
+		label = _default_anchor_label(kind, anchor_index)
+	var anchor: Dictionary = {
+		"id": anchor_id,
+		"label": label,
+		"kind": kind,
+		"position": position_array,
+		"forward": forward_array,
+		"supported_actions": _default_anchor_actions(kind),
+	}
+	if kind == "sit":
+		anchor["seat_height"] = float(args.get("seat_height", 0.46))
+	elif kind == "lean_surface":
+		anchor["contact_offset"] = float(args.get("contact_offset", 0.36))
+	var candidate_location := location.duplicate(true)
+	var anchors: Array = candidate_location.get("anchors", []) if candidate_location.get("anchors", []) is Array else []
+	anchors.append(anchor.duplicate(true))
+	candidate_location["anchors"] = anchors
+	var validation := location_catalog.validate_location(candidate_location)
+	if not bool(validation.get("ok", false)):
+		return {
+			"ok": false,
+			"error": str(validation.get("error", "")),
+			"valid_values": validation.get("valid_values", []),
+		}
+	var overlay_after: Array = overlay_before.duplicate(true)
+	overlay_after.append(anchor.duplicate(true))
+	var compact: Array = []
+	for entry in anchors:
+		if entry is Dictionary:
+			compact.append({
+				"id": str(entry.get("id", "")),
+				"kind": str(entry.get("kind", "")),
+				"label": str(entry.get("label", "")),
+			})
+	return {
+		"ok": true,
+		"location_id": location_id,
+		"overlay_before": overlay_before,
+		"overlay_after": overlay_after,
+		"anchor": anchor,
+		"output": {
+			"anchor": anchor.duplicate(true),
+			"anchors_count": anchors.size(),
+			"anchors": compact,
+		},
+	}
+
+
+func _build_remove_anchor_candidate(args: Dictionary) -> Dictionary:
+	var target_result := _anchor_location_target(args)
+	if not bool(target_result.get("ok", false)):
+		return target_result
+	var location_id := str(target_result.get("location_id", ""))
+	var location: Dictionary = target_result.get("location", {})
+	var anchor_id := str(args.get("anchor_id", "")).strip_edges()
+	if anchor_id.is_empty():
+		return {"ok": false, "error": "Parameter 'anchor_id' is required.", "valid_values": []}
+	var overlay_before := location_catalog.read_anchor_overlay(location_id)
+	var overlay_after: Array = []
+	var valid_user_ids: Array = []
+	var found := false
+	for anchor in overlay_before:
+		if not (anchor is Dictionary):
+			continue
+		var current_id := str(anchor.get("id", ""))
+		valid_user_ids.append(current_id)
+		if current_id == anchor_id:
+			found = true
+			continue
+		overlay_after.append((anchor as Dictionary).duplicate(true))
+	if not found:
+		return {
+			"ok": false,
+			"error": "Anchor '%s' is not a user anchor of location '%s'." % [anchor_id, location_id],
+			"valid_values": valid_user_ids,
+		}
+	var candidate_location := location.duplicate(true)
+	var anchors: Array = []
+	for anchor in location.get("anchors", []):
+		if anchor is Dictionary and str(anchor.get("id", "")) != anchor_id:
+			anchors.append((anchor as Dictionary).duplicate(true))
+	candidate_location["anchors"] = anchors
+	var validation := location_catalog.validate_location(candidate_location)
+	if not bool(validation.get("ok", false)):
+		return {
+			"ok": false,
+			"error": str(validation.get("error", "")),
+			"valid_values": validation.get("valid_values", []),
+		}
+	return {
+		"ok": true,
+		"location_id": location_id,
+		"overlay_before": overlay_before,
+		"overlay_after": overlay_after,
+		"output": {
+			"removed_anchor_id": anchor_id,
+			"anchors_count": anchors.size(),
+		},
+	}
+
+
+func _anchor_location_target(args: Dictionary) -> Dictionary:
+	var target_id := str(args.get("location_id", "")).strip_edges()
+	if target_id.is_empty():
+		target_id = str(studio_core.project_state.get("location_id", "")).strip_edges()
+	if target_id.is_empty():
+		return {
+			"ok": false,
+			"error": "No location selected. Call setup_scene first.",
+			"valid_values": location_catalog.get_all_location_ids(),
+		}
+	if not location_catalog.has_location(target_id):
+		return {
+			"ok": false,
+			"error": "Unknown location_id '%s'." % target_id,
+			"valid_values": location_catalog.get_all_location_ids(),
+		}
+	return {"ok": true, "location_id": target_id, "location": location_catalog.get_location(target_id)}
+
+
+func _next_user_anchor_number(location: Dictionary) -> int:
+	var highest := 0
+	for anchor in location.get("anchors", []):
+		if not (anchor is Dictionary):
+			continue
+		var anchor_id := str(anchor.get("id", ""))
+		if anchor_id.begins_with("user_"):
+			var suffix := anchor_id.substr(5)
+			if suffix.is_valid_int():
+				highest = maxi(highest, int(suffix))
+	return highest + 1
+
+
+func _default_anchor_label(kind: String, number: int) -> String:
+	match kind:
+		"sit":
+			return "User Seat %d" % number
+		"lean_surface":
+			return "User Leaning Spot %d" % number
+		"look_target":
+			return "User Look Target %d" % number
+	return "User Standing Spot %d" % number
+
+
+func _default_anchor_actions(kind: String) -> Array:
+	match kind:
+		"sit":
+			return ["sit", "sit_idle", "talk_seated", "stand_up", "walk_to", "look_at"]
+		"lean_surface":
+			return ["lean_back", "walk_to", "stand", "idle", "arms_crossed", "look_at"]
+		"look_target":
+			return ["look_at"]
+	var excluded := ["sit", "sit_idle", "talk_seated", "stand_up", "lean_back", "enter", "exit"]
+	var standing: Array = []
+	for action in HumanoidActions.ACTION_NAMES:
+		if str(action) not in excluded:
+			standing.append(str(action))
+	return standing
+
+
+func suggest_anchor_forward(kind: String, position: Array, location: Dictionary = {}) -> Array:
+	var target_location := location if not location.is_empty() else _current_location_dict()
+	return _compute_anchor_forward(kind, position, target_location)
+
+
+func _compute_anchor_forward(kind: String, position: Array, location: Dictionary) -> Array:
+	var pos := Vector3.ZERO
+	if position.size() >= 3:
+		pos = Vector3(float(position[0]), 0.0, float(position[2]))
+	var bounds := _room_bounds_for_location(location)
+	var has_bounds := bounds.size.x > 0.01 and bounds.size.z > 0.01
+	if kind == "lean_surface" and has_bounds:
+		var north_distance := absf(pos.z - bounds.position.z)
+		var south_distance := absf(pos.z - (bounds.position.z + bounds.size.z))
+		var west_distance := absf(pos.x - bounds.position.x)
+		var east_distance := absf(pos.x - (bounds.position.x + bounds.size.x))
+		var nearest := north_distance
+		var direction := Vector3(0.0, 0.0, 1.0)
+		if south_distance < nearest:
+			nearest = south_distance
+			direction = Vector3(0.0, 0.0, -1.0)
+		if west_distance < nearest:
+			nearest = west_distance
+			direction = Vector3(1.0, 0.0, 0.0)
+		if east_distance < nearest:
+			direction = Vector3(-1.0, 0.0, 0.0)
+		return [direction.x, 0.0, direction.z]
+	if has_bounds:
+		var center := bounds.position + bounds.size * 0.5
+		var toward := Vector3(center.x - pos.x, 0.0, center.z - pos.z)
+		if toward.length_squared() > 0.0001:
+			toward = toward.normalized()
+			return [toward.x, 0.0, toward.z]
+	var fallback := Vector3(-pos.x, 0.0, -pos.z)
+	if fallback.length_squared() < 0.0001:
+		return [0.0, 0.0, -1.0]
+	fallback = fallback.normalized()
+	return [fallback.x, 0.0, fallback.z]
+
+
+func _room_bounds_for_location(location: Dictionary) -> AABB:
+	if location.get("layout", null) is Dictionary:
+		var layout: Dictionary = location.get("layout")
+		var room: Array = layout.get("room_size", []) if layout.get("room_size", []) is Array else []
+		if room.size() == 3:
+			var width := float(room[0])
+			var height := float(room[1])
+			var depth := float(room[2])
+			return AABB(Vector3(-width * 0.5, 0.0, -depth * 0.5), Vector3(width, height, depth))
+	var current_id := str(studio_core.project_state.get("location_id", ""))
+	if scene_manager != null and scene_manager.has_room_bounds() and str(location.get("id", "")) == current_id:
+		return scene_manager.get_room_bounds()
+	return AABB()
+
+
+func _is_number(value: Variant) -> bool:
+	return typeof(value) == TYPE_INT or (typeof(value) == TYPE_FLOAT and is_finite(float(value)))
+
+
 func _run_render_job(job_id: String, opts: Dictionary) -> void:
 	var progress_cb := func(fraction: float, label: String) -> void:
 		if not _render_jobs.has(job_id):
@@ -1230,9 +2220,21 @@ func _apply_project_to_scene() -> Dictionary:
 		if not loaded_ok:
 			anchor_system = AnchorSystem.new(loc)
 			return {"ok": false, "error": str(load_res.get("error", ""))}
+		scene_manager.location = loc.duplicate(true)
+		scene_manager.anchor_system = AnchorSystem.new(loc)
 		anchor_system = AnchorSystem.new(loc)
 		scene_loaded.emit(loc_id)
 	else:
+		var generated_scene := str(loc.get("scene_path", "")).begins_with("generated://")
+		var layout_changed := generated_scene and JSON.stringify(scene_manager.location.get("layout", {}), "", true) != JSON.stringify(loc.get("layout", {}), "", true)
+		if layout_changed:
+			var reload_res := scene_manager.load_location(loc)
+			if not bool(reload_res.get("ok", false)):
+				anchor_system = AnchorSystem.new(loc)
+				return {"ok": false, "error": str(reload_res.get("error", ""))}
+			scene_loaded.emit(loc_id)
+		scene_manager.location = loc.duplicate(true)
+		scene_manager.anchor_system = AnchorSystem.new(loc)
 		anchor_system = AnchorSystem.new(loc)
 	var preset := str(studio_core.project_state.get("lighting_preset", ""))
 	if preset not in BeatTimeline.LIGHTING_PRESETS:

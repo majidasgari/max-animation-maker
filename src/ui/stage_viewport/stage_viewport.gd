@@ -5,6 +5,9 @@ const TIMELINE_SCENE := preload("res://src/ui/beat_timeline_ui/beat_timeline_ui.
 const SNAP_RADIUS := 1.6
 const SNAP_MARKER_COLOR := Color(0.31, 0.55, 1.0, 0.55)
 const SNAP_HIGHLIGHT_COLOR := Color(1.0, 0.72, 0.27, 0.95)
+const USER_ANCHOR_KINDS := ["sit", "lean_surface", "stand", "look_target"]
+const USER_ANCHOR_LABELS := ["Sit", "Lean", "Stand", "Look"]
+const USER_ANCHOR_COLOR := Color(0.92, 0.35, 0.62, 0.78)
 
 var stage_director: StageDirector
 
@@ -12,6 +15,13 @@ var _stage_viewport: SubViewport
 var _viewport_wrap: SubViewportContainer
 var _world_root: Node3D
 var _snap_markers_root: Node3D
+var _user_anchor_markers_root: Node3D
+var _user_anchor_markers: Dictionary = {}
+var _anchor_kind_option: OptionButton
+var _add_anchor_toggle: Button
+var _user_anchor_list: VBoxContainer
+var _anchor_mode: bool = false
+var _anchor_kind_index: int = 0
 var _snap_markers: Dictionary = {}
 var _snap_anchor_ids: Array = []
 var _highlight_anchor_id: String = ""
@@ -206,6 +216,9 @@ func _build_stage() -> void:
 	_snap_markers_root = Node3D.new()
 	_snap_markers_root.name = "SnapMarkers"
 	_world_root.add_child(_snap_markers_root)
+	_user_anchor_markers_root = Node3D.new()
+	_user_anchor_markers_root.name = "UserAnchorMarkers"
+	_world_root.add_child(_user_anchor_markers_root)
 
 
 func _attach_stage() -> void:
@@ -244,6 +257,7 @@ func _refresh_all() -> void:
 	_refresh_header()
 	_refresh_timeline_selection()
 	_rebuild_quick_panel()
+	_refresh_user_anchor_markers()
 
 
 func _refresh_location_options() -> void:
@@ -442,6 +456,9 @@ func _rebuild_quick_panel() -> void:
 	_dialogue_status = null
 	_music_asset_input = null
 	_music_volume_slider = null
+	_anchor_kind_option = null
+	_add_anchor_toggle = null
+	_user_anchor_list = null
 
 	var title := Label.new()
 	title.text = "QUICK PROPERTIES"
@@ -453,6 +470,7 @@ func _rebuild_quick_panel() -> void:
 	_quick_status.add_theme_font_size_override("font_size", 11)
 	_quick_status.add_theme_color_override("font_color", StudioTheme.DANGER)
 	_quick_content.add_child(_quick_status)
+	_build_anchor_section()
 
 	var beat := _get_beat(_selected_beat_id)
 	if beat.is_empty():
@@ -554,6 +572,213 @@ func _rebuild_quick_panel() -> void:
 	_quick_content.add_child(_dialogue_status)
 
 	_build_music_section()
+
+
+func _build_anchor_section() -> void:
+	_quick_content.add_child(_section_label("ANCHORS"))
+	var location_id := str(_project().get("location_id", ""))
+	if stage_director == null or location_id.is_empty():
+		var hint := Label.new()
+		hint.text = "Select a location to edit semantic anchors."
+		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		hint.add_theme_font_size_override("font_size", 11)
+		hint.add_theme_color_override("font_color", StudioTheme.TEXT_MUTED)
+		_quick_content.add_child(hint)
+		return
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	_quick_content.add_child(row)
+	_anchor_kind_option = OptionButton.new()
+	_anchor_kind_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for label_text in USER_ANCHOR_LABELS:
+		_anchor_kind_option.add_item(str(label_text))
+	_anchor_kind_option.select(clampi(_anchor_kind_index, 0, USER_ANCHOR_KINDS.size() - 1))
+	_anchor_kind_option.item_selected.connect(func(index: int) -> void:
+		_anchor_kind_index = index
+	)
+	row.add_child(_anchor_kind_option)
+	_add_anchor_toggle = Button.new()
+	_add_anchor_toggle.toggle_mode = true
+	_add_anchor_toggle.text = "Add Anchor (Click Scene)" if not _anchor_mode else "Cancel Anchor Placement"
+	_add_anchor_toggle.button_pressed = _anchor_mode
+	_add_anchor_toggle.tooltip_text = "Click the floor/scene to add the selected anchor kind. Undo/Redo is supported."
+	_add_anchor_toggle.add_theme_stylebox_override("normal", StudioTheme.make_primary_button_style())
+	_add_anchor_toggle.pressed.connect(_on_add_anchor_toggled)
+	row.add_child(_add_anchor_toggle)
+
+	_user_anchor_list = VBoxContainer.new()
+	_user_anchor_list.add_theme_constant_override("separation", 4)
+	_quick_content.add_child(_user_anchor_list)
+	var user_anchors := _user_anchors()
+	if user_anchors.is_empty():
+		var none_label := Label.new()
+		none_label.text = "No user anchors yet."
+		none_label.add_theme_font_size_override("font_size", 10)
+		none_label.add_theme_color_override("font_color", StudioTheme.TEXT_MUTED)
+		_user_anchor_list.add_child(none_label)
+	else:
+		for anchor in user_anchors:
+			var anchor_row := HBoxContainer.new()
+			var anchor_label := Label.new()
+			anchor_label.text = "%s · %s" % [str(anchor.get("label", "")), str(anchor.get("kind", ""))]
+			anchor_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			anchor_label.add_theme_font_size_override("font_size", 10)
+			anchor_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			anchor_row.add_child(anchor_label)
+			var remove_btn := Button.new()
+			remove_btn.text = "Remove"
+			remove_btn.add_theme_font_size_override("font_size", 9)
+			var remove_id := str(anchor.get("id", ""))
+			remove_btn.pressed.connect(func() -> void: _on_remove_user_anchor(remove_id))
+			anchor_row.add_child(remove_btn)
+			_user_anchor_list.add_child(anchor_row)
+
+
+func _user_anchors() -> Array:
+	var out: Array = []
+	if stage_director == null or stage_director.anchor_system == null:
+		return out
+	for anchor in stage_director.anchor_system.location.get("anchors", []):
+		if anchor is Dictionary and str(anchor.get("id", "")).begins_with("user_"):
+			out.append(anchor)
+	return out
+
+
+func _on_add_anchor_toggled() -> void:
+	if stage_director == null or _add_anchor_toggle == null:
+		return
+	if not _add_anchor_toggle.button_pressed:
+		_anchor_mode = false
+		_add_anchor_toggle.text = "Add Anchor (Click Scene)"
+		return
+	if str(_project().get("location_id", "")).is_empty():
+		_add_anchor_toggle.button_pressed = false
+		_anchor_mode = false
+		_set_status("Select a location before adding anchors.")
+		return
+	_anchor_mode = true
+	_add_anchor_toggle.text = "Cancel Anchor Placement"
+	_set_status("Anchor placement active: click the floor/scene.")
+
+
+func _on_remove_user_anchor(anchor_id: String) -> void:
+	if stage_director == null or anchor_id.is_empty():
+		return
+	_anchor_mode = false
+	var result := stage_director.remove_anchor({"anchor_id": anchor_id}, "ui")
+	if not bool(result.get("ok", false)):
+		_set_status("Remove anchor failed: %s" % str(result.get("error", "")))
+
+
+func _current_anchor_kind() -> String:
+	if USER_ANCHOR_KINDS.is_empty():
+		return "stand"
+	return str(USER_ANCHOR_KINDS[clampi(_anchor_kind_index, 0, USER_ANCHOR_KINDS.size() - 1)])
+
+
+func _handle_anchor_click(local_pos: Vector2) -> void:
+	if stage_director == null:
+		return
+	var kind := _current_anchor_kind()
+	var ray := _mouse_ray(local_pos)
+	if ray.is_empty():
+		_set_status("Could not project the camera ray.")
+		return
+	var origin: Vector3 = ray.get("origin", Vector3.ZERO)
+	var direction: Vector3 = ray.get("direction", Vector3.FORWARD)
+	var point := Vector3.ZERO
+	if kind == "look_target":
+		var hit := _raycast_scene(origin, direction)
+		if not hit.is_empty():
+			point = hit.get("position", Vector3.ZERO)
+		else:
+			var floor_hit: Variant = _intersect_floor_plane(origin, direction)
+			if floor_hit == null:
+				_set_status("Click an object surface or the floor for a look target.")
+				return
+			point = (floor_hit as Vector3) + Vector3(0.0, 1.2, 0.0)
+	else:
+		var floor_hit: Variant = _intersect_floor_plane(origin, direction)
+		if floor_hit == null:
+			_set_status("Click the floor (y=0) to place this anchor.")
+			return
+		point = floor_hit
+	if stage_director.scene_manager.has_room_bounds():
+		var room_bounds: AABB = stage_director.scene_manager.get_room_bounds()
+		if point.x < room_bounds.position.x - 0.05 or point.x > room_bounds.position.x + room_bounds.size.x + 0.05:
+			_set_status("Anchor point is outside the room.")
+			return
+		if point.z < room_bounds.position.z - 0.05 or point.z > room_bounds.position.z + room_bounds.size.z + 0.05:
+			_set_status("Anchor point is outside the room.")
+			return
+	var position_array := [point.x, point.y, point.z]
+	var forward := stage_director.suggest_anchor_forward(kind, position_array)
+	_anchor_mode = false
+	if _add_anchor_toggle != null:
+		_add_anchor_toggle.button_pressed = false
+		_add_anchor_toggle.text = "Add Anchor (Click Scene)"
+	var result := stage_director.add_anchor({
+		"kind": kind,
+		"position": position_array,
+		"forward": forward,
+	}, "ui")
+	if not bool(result.get("ok", false)):
+		_set_status("Add anchor failed: %s" % str(result.get("error", "")))
+	else:
+		var anchor: Dictionary = result.get("anchor", {}) if result.get("anchor", null) is Dictionary else {}
+		_set_status("Added anchor: %s" % str(anchor.get("id", "")))
+
+
+func _intersect_floor_plane(origin: Vector3, direction: Vector3) -> Variant:
+	if absf(direction.y) < 0.0001:
+		return null
+	var distance := -origin.y / direction.y
+	if distance <= 0.0:
+		return null
+	return origin + direction * distance
+
+
+func _raycast_scene(origin: Vector3, direction: Vector3) -> Dictionary:
+	if _world_root == null or not _world_root.is_inside_tree():
+		return {}
+	var space_state := _world_root.get_world_3d().direct_space_state
+	if space_state == null:
+		return {}
+	var query := PhysicsRayQueryParameters3D.create(origin, origin + direction * 80.0, 1)
+	return space_state.intersect_ray(query)
+
+
+func _refresh_user_anchor_markers() -> void:
+	if _user_anchor_markers_root == null:
+		return
+	for marker_id in _user_anchor_markers.keys():
+		var marker: Variant = _user_anchor_markers[marker_id]
+		if marker != null and is_instance_valid(marker):
+			(marker as Node).queue_free()
+	_user_anchor_markers.clear()
+	for anchor in _user_anchors():
+		var pos := Vector3.ZERO
+		var position_value: Variant = anchor.get("position", [0.0, 0.0, 0.0])
+		if position_value is Array and (position_value as Array).size() >= 3:
+			pos = Vector3(float(position_value[0]), float(position_value[1]), float(position_value[2]))
+		var marker := MeshInstance3D.new()
+		var sphere := SphereMesh.new()
+		sphere.radius = 0.09
+		sphere.height = 0.18
+		sphere.radial_segments = 12
+		sphere.rings = 6
+		marker.mesh = sphere
+		marker.position = pos + Vector3(0.0, 0.08 if str(anchor.get("kind", "")) != "look_target" else 0.0, 0.0)
+		marker.name = "UserAnchor_%s" % str(anchor.get("id", ""))
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = USER_ANCHOR_COLOR
+		mat.emission_enabled = true
+		mat.emission = Color(0.75, 0.16, 0.42)
+		mat.emission_energy_multiplier = 0.8
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		marker.material_override = mat
+		_user_anchor_markers_root.add_child(marker)
+		_user_anchor_markers[str(anchor.get("id", ""))] = marker
 
 
 func _build_music_section() -> void:
@@ -720,6 +945,10 @@ func _on_viewport_gui_input(event: InputEvent) -> void:
 		if mb.button_index != MOUSE_BUTTON_LEFT:
 			return
 		if mb.pressed:
+			if _anchor_mode:
+				_handle_anchor_click(mb.position)
+				accept_event()
+				return
 			var ray := _mouse_ray(mb.position)
 			var actor_id := _pick_actor(ray.get("origin", Vector3.ZERO), ray.get("direction", Vector3.FORWARD))
 			if not actor_id.is_empty():
