@@ -43,6 +43,24 @@ var _tts_model_input: LineEdit
 var _tts_api_voice_input: LineEdit
 var _tts_piper_command_input: LineEdit
 var _tts_piper_model_input: LineEdit
+var _cloud_enabled_check: CheckBox
+var _cloud_provider_input: LineEdit
+var _cloud_image_base_url_input: LineEdit
+var _cloud_image_api_key_input: LineEdit
+var _cloud_image_model_input: LineEdit
+var _cloud_mesh_base_url_input: LineEdit
+var _cloud_mesh_api_key_input: LineEdit
+var _cloud_mesh_model_input: LineEdit
+var _cloud_rig_base_url_input: LineEdit
+var _cloud_rig_api_key_input: LineEdit
+var _cloud_motion_base_url_input: LineEdit
+var _cloud_motion_api_key_input: LineEdit
+var _cloud_motion_model_input: LineEdit
+var _cloud_timeout_input: LineEdit
+var _cloud_prop_cost_input: LineEdit
+var _cloud_motion_cost_input: LineEdit
+var _cloud_output_license_input: LineEdit
+var _cloud_max_download_input: LineEdit
 
 
 func _ready() -> void:
@@ -283,7 +301,7 @@ func _build_file_dialog() -> void:
 
 func _build_settings_dialog() -> void:
 	_settings_dialog = AcceptDialog.new()
-	_settings_dialog.title = "Studio AI, MCP & TTS Settings"
+	_settings_dialog.title = "Studio AI, MCP, TTS & Cloud Settings"
 	_settings_dialog.ok_button_text = "Save Settings"
 	_settings_dialog.min_size = Vector2i(540, 560)
 
@@ -324,6 +342,42 @@ func _build_settings_dialog() -> void:
 	_tts_piper_command_input = _add_setting_field(tts_box, "Piper Command (optional local binary)", "", false)
 	_tts_piper_model_input = _add_setting_field(tts_box, "Piper Model Path (.onnx)", "", false)
 
+	var cloud_scroll := ScrollContainer.new()
+	cloud_scroll.name = "Cloud (Optional)"
+	cloud_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	tabs.add_child(cloud_scroll)
+	var cloud_box := VBoxContainer.new()
+	cloud_box.add_theme_constant_override("separation", 8)
+	cloud_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cloud_scroll.add_child(cloud_box)
+
+	var cloud_note := Label.new()
+	cloud_note.text = "Optional paid cloud providers. Disabled by default; Library-First and explicit cost confirmation always apply. API keys stay in user://studio_settings.cfg."
+	cloud_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	cloud_note.add_theme_color_override("font_color", StudioTheme.TEXT_SECONDARY)
+	cloud_note.add_theme_font_size_override("font_size", 11)
+	cloud_box.add_child(cloud_note)
+	_cloud_enabled_check = CheckBox.new()
+	_cloud_enabled_check.text = "Enable optional cloud asset generation (paid APIs)"
+	cloud_box.add_child(_cloud_enabled_check)
+	_cloud_provider_input = _add_setting_field(cloud_box, "Provider ID (default: http)", "http", false)
+	_cloud_image_base_url_input = _add_setting_field(cloud_box, "Image API Base URL (OpenAI-compatible)", "", false)
+	_cloud_image_api_key_input = _add_setting_field(cloud_box, "Image API Key (secret)", "", true)
+	_cloud_image_model_input = _add_setting_field(cloud_box, "Image Model", "", false)
+	_cloud_mesh_base_url_input = _add_setting_field(cloud_box, "Mesh (Image-to-3D) Endpoint URL", "", false)
+	_cloud_mesh_api_key_input = _add_setting_field(cloud_box, "Mesh API Key (secret)", "", true)
+	_cloud_mesh_model_input = _add_setting_field(cloud_box, "Mesh Model", "", false)
+	_cloud_rig_base_url_input = _add_setting_field(cloud_box, "Auto-Rig Endpoint URL (optional)", "", false)
+	_cloud_rig_api_key_input = _add_setting_field(cloud_box, "Auto-Rig API Key (secret, optional)", "", true)
+	_cloud_motion_base_url_input = _add_setting_field(cloud_box, "Text-to-Motion Endpoint URL (optional)", "", false)
+	_cloud_motion_api_key_input = _add_setting_field(cloud_box, "Motion API Key (secret, optional)", "", true)
+	_cloud_motion_model_input = _add_setting_field(cloud_box, "Motion Model", "", false)
+	_cloud_timeout_input = _add_setting_field(cloud_box, "Timeout (seconds)", "120", false)
+	_cloud_prop_cost_input = _add_setting_field(cloud_box, "Estimated prop cost (USD)", "0.05", false)
+	_cloud_motion_cost_input = _add_setting_field(cloud_box, "Estimated motion cost (USD)", "0.02", false)
+	_cloud_output_license_input = _add_setting_field(cloud_box, "Declared output license (e.g. CC0-1.0)", "CC0-1.0", false)
+	_cloud_max_download_input = _add_setting_field(cloud_box, "Max download size (MB)", "80", false)
+
 	_settings_dialog.confirmed.connect(func() -> void:
 		_llm_client.save_settings(_url_input.text, _key_input.text, _model_input.text)
 		_mcp_guard.auth_token = _token_input.text.strip_edges()
@@ -332,6 +386,7 @@ func _build_settings_dialog() -> void:
 			_mcp_server.bind_port = new_port
 			_start_mcp_server()
 		_save_tts_settings()
+		_save_cloud_settings()
 	)
 	add_child(_settings_dialog)
 
@@ -373,6 +428,83 @@ func _save_tts_settings() -> void:
 		"piper_command": _tts_piper_command_input.text.strip_edges(),
 		"piper_model": _tts_piper_model_input.text.strip_edges(),
 	})
+
+
+func _cloud_settings_for_ui() -> Dictionary:
+	if _stage_director == null:
+		return CloudHttpProvider.DEFAULT_SETTINGS.duplicate(true)
+	var provider := _stage_director.get_cloud_provider()
+	if provider is CloudHttpProvider:
+		return (provider as CloudHttpProvider).get_settings()
+	return CloudHttpProvider.DEFAULT_SETTINGS.duplicate(true)
+
+
+func _populate_cloud_settings() -> void:
+	if _cloud_enabled_check == null:
+		return
+	var settings := _cloud_settings_for_ui()
+	_cloud_enabled_check.button_pressed = bool(settings.get("enabled", false))
+	_cloud_provider_input.text = str(settings.get("provider", "http"))
+	_cloud_image_base_url_input.text = str(settings.get("image_base_url", ""))
+	_cloud_image_api_key_input.text = str(settings.get("image_api_key", ""))
+	_cloud_image_model_input.text = str(settings.get("image_model", ""))
+	_cloud_mesh_base_url_input.text = str(settings.get("mesh_base_url", ""))
+	_cloud_mesh_api_key_input.text = str(settings.get("mesh_api_key", ""))
+	_cloud_mesh_model_input.text = str(settings.get("mesh_model", ""))
+	_cloud_rig_base_url_input.text = str(settings.get("rig_base_url", ""))
+	_cloud_rig_api_key_input.text = str(settings.get("rig_api_key", ""))
+	_cloud_motion_base_url_input.text = str(settings.get("motion_base_url", ""))
+	_cloud_motion_api_key_input.text = str(settings.get("motion_api_key", ""))
+	_cloud_motion_model_input.text = str(settings.get("motion_model", ""))
+	_cloud_timeout_input.text = str(settings.get("timeout_sec", 120.0))
+	_cloud_prop_cost_input.text = str(settings.get("prop_cost_usd", 0.05))
+	_cloud_motion_cost_input.text = str(settings.get("motion_cost_usd", 0.02))
+	_cloud_output_license_input.text = str(settings.get("output_license", "CC0-1.0"))
+	_cloud_max_download_input.text = str(settings.get("max_download_mb", 80.0))
+
+
+func _save_cloud_settings() -> void:
+	if _cloud_enabled_check == null or _stage_director == null:
+		return
+	var license := _cloud_output_license_input.text.strip_edges()
+	if license.is_empty():
+		license = "CC0-1.0"
+	var patch: Dictionary = {
+		"enabled": _cloud_enabled_check.button_pressed,
+		"provider": _cloud_provider_input.text.strip_edges() if not _cloud_provider_input.text.strip_edges().is_empty() else "http",
+		"image_base_url": _cloud_image_base_url_input.text.strip_edges(),
+		"image_api_key": _cloud_image_api_key_input.text.strip_edges(),
+		"image_model": _cloud_image_model_input.text.strip_edges(),
+		"mesh_base_url": _cloud_mesh_base_url_input.text.strip_edges(),
+		"mesh_api_key": _cloud_mesh_api_key_input.text.strip_edges(),
+		"mesh_model": _cloud_mesh_model_input.text.strip_edges(),
+		"rig_base_url": _cloud_rig_base_url_input.text.strip_edges(),
+		"rig_api_key": _cloud_rig_api_key_input.text.strip_edges(),
+		"motion_base_url": _cloud_motion_base_url_input.text.strip_edges(),
+		"motion_api_key": _cloud_motion_api_key_input.text.strip_edges(),
+		"motion_model": _cloud_motion_model_input.text.strip_edges(),
+		"timeout_sec": _parse_float_or(_cloud_timeout_input.text, 120.0),
+		"prop_cost_usd": _parse_float_or(_cloud_prop_cost_input.text, 0.05),
+		"motion_cost_usd": _parse_float_or(_cloud_motion_cost_input.text, 0.02),
+		"output_license": license,
+		"max_download_mb": _parse_float_or(_cloud_max_download_input.text, 80.0),
+	}
+	var provider := _stage_director.get_cloud_provider()
+	if provider is CloudHttpProvider:
+		(provider as CloudHttpProvider).save_settings(patch)
+		(provider as CloudHttpProvider).load_settings()
+	else:
+		var writer := CloudHttpProvider.new()
+		writer.save_settings(patch)
+	if _stage_view != null and _stage_view.has_method("refresh_cloud_ui"):
+		_stage_view.call("refresh_cloud_ui")
+
+
+func _parse_float_or(text_value: String, fallback: float) -> float:
+	var cleaned := text_value.strip_edges()
+	if cleaned.is_valid_float():
+		return float(cleaned)
+	return fallback
 
 
 func _add_setting_field(parent: VBoxContainer, label_text: String, initial: String, is_secret: bool) -> LineEdit:
@@ -422,6 +554,7 @@ func _open_settings_dialog() -> void:
 	_port_input.text = str(_mcp_server.bind_port)
 	_token_input.text = _mcp_guard.auth_token
 	_populate_tts_settings()
+	_populate_cloud_settings()
 	_settings_dialog.popup_centered()
 
 

@@ -337,7 +337,7 @@ func get_all_mcp_tools() -> Array[Dictionary]:
 		},
 		{
 			"name": "search_and_place_prop",
-			"description": "Library-first prop search: query the local SQLite catalog, optionally fall back to Poly Haven CC0 models, then add the chosen prop to a generated location, re-solve collisions/anchors and refresh the current stage. Routed through Undo/Redo.",
+			"description": "Library-first prop search: query the local SQLite catalog, optionally fall back to Poly Haven CC0 models, then add the chosen prop to a generated location, re-solve collisions/anchors and refresh the current stage. Set source:\"cloud\" (and confirm_cost_usd returned by the estimate call) to use the optional Library-First cloud asset pipeline; local/auto remain offline. Routed through Undo/Redo.",
 			"inputSchema": {
 				"type": "object",
 				"properties": {
@@ -359,7 +359,10 @@ func get_all_mcp_tools() -> Array[Dictionary]:
 						},
 						"additionalProperties": false
 					},
-					"source": {"type": "string", "enum": ["local", "auto"], "default": "auto"}
+					"source": {"type": "string", "enum": ["local", "auto", "cloud"], "default": "auto"},
+					"kind": {"type": "string", "enum": ["prop", "character"], "default": "prop", "description": "Cloud asset kind when source is \"cloud\"."},
+					"auto_rig": {"type": "boolean", "default": false, "description": "Request optional auto-rigging in the cloud pipeline."},
+					"confirm_cost_usd": {"type": "number", "minimum": 0.0, "description": "Explicit cost confirmation matching the estimated USD cost; without it a cloud request only returns needs_confirmation."}
 				},
 				"required": ["query"],
 				"additionalProperties": false,
@@ -426,6 +429,9 @@ func call_tool(tool_name: String, arguments: Dictionary = {}, source: String = "
 		"search_and_place_prop":
 			if stage_director == null:
 				return {"ok": false, "error": "StageDirector is not initialized."}
+			var requested_source := str(arguments.get("source", "auto")).strip_edges().to_lower()
+			if requested_source == "cloud" or arguments.has("confirm_cost_usd"):
+				return stage_director.create_cloud_asset(arguments, source)
 			return stage_director.search_and_place_prop(arguments, source)
 		"list_character_catalog":
 			if character_engine == null:

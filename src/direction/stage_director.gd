@@ -18,6 +18,10 @@ const LOCATION_SOURCE := "procedural, max-animation-maker"
 const LOCATION_LICENSE := "CC0-1.0"
 const ANCHOR_EDIT_KINDS := ["sit", "lean_surface", "stand", "look_target"]
 const PLACE_SOURCES := ["local", "auto"]
+const CLOUD_DISABLED_ERROR := "Cloud module is disabled. Enable it in Settings to allow optional cloud asset generation."
+const CLOUD_KINDS := ["prop", "character"]
+const CLOUD_SOURCE_MODES := ["local", "cloud"]
+const CLOUD_CONFIRM_HINT := "for confirmation resend with confirm_cost_usd"
 
 var studio_core: StudioCore
 var character_engine: CharacterEngine
@@ -25,6 +29,9 @@ var location_catalog: LocationCatalog
 var scene_manager: SceneManager
 var asset_catalog: AssetCatalog
 var polyhaven_client: PolyHavenClient
+var cloud_provider: CloudAssetProvider
+var asset_cache: AssetCache
+var motion_library: MotionLibrary
 var anchor_system: AnchorSystem = AnchorSystem.new()
 var action_executor: ActionExecutor
 var camera_director: CameraDirector
@@ -716,6 +723,9 @@ func _init(p_core: StudioCore = null, p_engine: CharacterEngine = null, p_catalo
 	location_catalog = p_catalog if p_catalog != null else LocationCatalog.new()
 	asset_catalog = AssetCatalog.new()
 	polyhaven_client = PolyHavenClient.new()
+	cloud_provider = CloudHttpProvider.new()
+	asset_cache = AssetCache.new()
+	motion_library = MotionLibrary.new(asset_cache)
 	scene_manager = SceneManager.new()
 	scene_manager.asset_catalog = asset_catalog
 	scene_manager.name = "StageSceneManager"
@@ -807,7 +817,391 @@ func build_room_layout(args: Dictionary, source: String = "mcp") -> Dictionary:
 
 
 func search_and_place_prop(args: Dictionary, source: String = "mcp") -> Dictionary:
+	var source_value := str(args.get("source", "auto")).strip_edges().to_lower()
+	if source_value == "cloud" or args.has("confirm_cost_usd"):
+		return create_cloud_asset(args, source)
 	return studio_core.command_bus.dispatch(PlacePropCommand.new(self, args, source))
+
+
+func set_cloud_provider(provider: CloudAssetProvider) -> void:
+	cloud_provider = provider if provider != null else CloudHttpProvider.new()
+
+
+func get_cloud_provider() -> CloudAssetProvider:
+	return cloud_provider
+
+
+func is_cloud_enabled() -> bool:
+	return cloud_provider != null and cloud_provider.is_enabled()
+
+
+func create_cloud_asset(args: Dictionary, source: String = "mcp") -> Dictionary:
+	if not is_cloud_enabled():
+		return {
+			"ok": false,
+			"error": CLOUD_DISABLED_ERROR,
+			"disabled": true,
+			"valid_values": [],
+		}
+	var query := str(args.get("query", "")).strip_edges()
+	if query.is_empty():
+		return {"ok": false, "error": "Parameter 'query' is required.", "valid_values": []}
+	var kind := str(args.get("kind", "prop")).strip_edges().to_lower()
+	if kind.is_empty():
+		kind = "prop"
+	if kind not in CLOUD_KINDS:
+		return {
+			"ok": false,
+			"error": "Unsupported cloud asset kind '%s'." % kind,
+			"valid_values": CLOUD_KINDS.duplicate(),
+		}
+	var source_mode := str(args.get("source_mode", "")).strip_edges().to_lower()
+	if not source_mode.is_empty() and source_mode not in CLOUD_SOURCE_MODES:
+		return {
+			"ok": false,
+			"error": "Unsupported source_mode '%s'." % source_mode,
+			"valid_values": CLOUD_SOURCE_MODES.duplicate(),
+		}
+	if args.has("place") and not (args.get("place") is Dictionary):
+		return {"ok": false, "error": "Parameter 'place' must be an object.", "valid_values": []}
+	var style := str(args.get("style", "")).strip_edges()
+	var auto_rig := bool(args.get("auto_rig", false))
+
+	if source_mode != "cloud":
+		var filters: Dictionary = {}
+		if not style.is_empty():
+			filters["style"] = style
+		if args.has("max_size") and args.get("max_size") != null:
+			var max_size := float(args.get("max_size", 0.0))
+			if max_size > 0.0:
+				filters["max_size"] = max_size
+		var local := asset_catalog.search(query, filters)
+		if not bool(local.get("ok", false)):
+			return {
+				"ok": false,
+				"error": "Asset catalog search failed: %s" % str(local.get("error", "unknown catalog error")),
+				"valid_values": [],
+			}
+		var local_items: Array = local.get("items", []) if local.get("items", []) is Array else []
+		for item_variant in local_items:
+			if not (item_variant is Dictionary):
+				continue
+			var item: Dictionary = item_variant
+			if _is_cloud_catalog_item(item):
+				# Cloud-created assets are handled by the permanent cache path below
+				# so repeated calls report via:"cache" instead of local_catalog.
+				continue
+			return _place_cloud_choice(str(item.get("id", "")), "local_catalog", item, args, source, kind)
+
+	var cache_options := {"style": style, "auto_rig": auto_rig}
+	var cached := asset_cache.find_by_query(kind, query, cache_options)
+	if not cached.is_empty() and not FileAccess.file_exists(str(cached.get("path", ""))):
+		cached = {}
+	if not cached.is_empty():
+		var entry_id := str(cached.get("id", ""))
+		var used := asset_cache.mark_used(entry_id)
+		if not used.is_empty():
+			cached = used
+		var cached_item := _catalog_item_from_cache_entry(cached)
+		if cached_item.is_empty():
+			return {"ok": false, "error": "Could not prepare cached asset metadata for '%s'." % entry_id, "valid_values": []}
+		var cached_upsert := asset_catalog.upsert(cached_item)
+		if not bool(cached_upsert.get("ok", false)):
+			return {
+				"ok": false,
+				"error": "Could not refresh cached asset '%s' in the catalog: %s" % [entry_id, str(cached_upsert.get("error", ""))],
+				"valid_values": [],
+			}
+		var cached_choice := _place_cloud_choice(entry_id, "cache", cached_item, args, source, kind)
+		if bool(cached_choice.get("ok", false)):
+			cached_choice["entry_id"] = entry_id
+			cached_choice["cost_usd"] = 0.0
+			if cached.has("metadata") and cached.get("metadata") is Dictionary:
+				cached_choice["metadata"] = (cached.get("metadata") as Dictionary).duplicate(true)
+				var cached_metadata: Dictionary = cached_choice["metadata"]
+				if cached_metadata.has("has_blendshapes"):
+					cached_choice["has_blendshapes"] = bool(cached_metadata.get("has_blendshapes"))
+			if not bool(cached_choice.get("warnings", []).is_empty()):
+				cached_choice["message"] = " ".join(_string_array(cached_choice.get("warnings", [])))
+			return cached_choice
+		return cached_choice
+
+	if source_mode == "local":
+		return {
+			"ok": false,
+			"error": "No local catalog or cached asset matched query '%s'." % query,
+			"valid_values": asset_catalog.get_all_metadata().keys(),
+		}
+	if cloud_provider == null:
+		return {"ok": false, "error": CLOUD_DISABLED_ERROR, "disabled": true, "valid_values": []}
+
+	var estimate_options := {"kind": kind, "style": style, "auto_rig": auto_rig}
+	var estimate := cloud_provider.estimate_prop_cost(query, estimate_options)
+	if not bool(estimate.get("ok", false)):
+		return {
+			"ok": false,
+			"error": str(estimate.get("error", "Cloud prop cost estimate failed.")),
+			"valid_values": [],
+		}
+	var estimated_cost := float(estimate.get("estimated_usd", 0.0))
+	var currency := str(estimate.get("currency", "USD"))
+	var confirmation := _validate_cloud_confirmation(args, estimated_cost, currency)
+	if not bool(confirmation.get("ok", false)):
+		return confirmation
+	# Validate the destination only after explicit confirmation: the estimate
+	# flow must work without a selected layout, but no paid call is made unless
+	# the confirmed asset can actually be placed.
+	var target := _resolve_layout_target_location(args)
+	if not bool(target.get("ok", false)):
+		return target
+
+	var generated := cloud_provider.generate_prop(query, estimate_options)
+	if not bool(generated.get("ok", false)):
+		return {
+			"ok": false,
+			"error": str(generated.get("error", "Cloud prop generation failed.")),
+			"valid_values": [],
+		}
+	var glb_path := str(generated.get("glb_path", "")).strip_edges()
+	var format_value := str(generated.get("format", "glb")).strip_edges().to_lower()
+	if format_value.is_empty():
+		format_value = "glb"
+	if format_value != "glb":
+		return {"ok": false, "error": "Cloud prop provider returned unsupported format '%s'." % format_value, "valid_values": ["glb"]}
+	if glb_path.is_empty() or not FileAccess.file_exists(glb_path):
+		return {"ok": false, "error": "Cloud prop provider returned a missing GLB file.", "valid_values": []}
+	var entry_id := asset_cache.fingerprint(kind, query, cache_options)
+	var destination := asset_cache.asset_file_path(entry_id)
+	var copied := _copy_to_library(glb_path, destination)
+	if not bool(copied.get("ok", false)):
+		return {"ok": false, "error": str(copied.get("error", "Could not store the generated GLB.")), "valid_values": []}
+
+	var metadata: Dictionary = {}
+	if generated.get("metadata", null) is Dictionary:
+		metadata = (generated.get("metadata") as Dictionary).duplicate(true)
+	var warnings := _string_array(metadata.get("warnings", []))
+	if metadata.has("has_blendshapes") and not bool(metadata.get("has_blendshapes")):
+		if not _warnings_contain(warnings, "blendshapes"):
+			warnings.append("Model has a skeleton but no facial BlendShapes.")
+	var has_blendshapes_value: Variant = metadata.get("has_blendshapes", null)
+	var license := str(metadata.get("license", "")).strip_edges()
+	if license.is_empty():
+		license = "UNSPECIFIED"
+	var entry_source := str(metadata.get("source", "cloud")).strip_edges()
+	if entry_source.is_empty():
+		entry_source = "cloud"
+	var bounding_box := _cloud_bounding_box(metadata, destination)
+	var cost_value := maxf(float(generated.get("cost_usd", estimated_cost)), 0.0)
+	var entry: Dictionary = {
+		"id": entry_id,
+		"kind": kind,
+		"name": str(metadata.get("name", query)),
+		"query": query,
+		"provider": cloud_provider.get_id(),
+		"style": style,
+		"license": license,
+		"source": entry_source,
+		"path": destination,
+		"format": "glb",
+		"bounding_box": bounding_box,
+		"metadata": metadata.duplicate(true),
+		"cost_usd": cost_value,
+		"created_at": Time.get_datetime_string_from_system(),
+		"usage_count": 1,
+		"last_used_at": Time.get_datetime_string_from_system(),
+		"auto_rig": auto_rig,
+	}
+	var stored := asset_cache.store_entry(entry)
+	if str(stored.get("id", "")).is_empty():
+		return {
+			"ok": false,
+			"error": "Could not store the generated asset in user://library/: %s" % str(stored.get("error", "")),
+			"valid_values": [],
+		}
+	var entry_anchors: Array = []
+	if metadata.get("anchors", null) is Array:
+		entry_anchors = (metadata.get("anchors") as Array).duplicate(true)
+	var catalog_item: Dictionary = {
+		"id": entry_id,
+		"name": str(entry.get("name", query)),
+		"category": kind,
+		"style": style,
+		"tags": [kind, "cloud", cloud_provider.get_id()],
+		"bounding_box": bounding_box,
+		"path": destination,
+		"license": license,
+		"source": entry_source,
+		"anchors": entry_anchors,
+	}
+	var upserted := asset_catalog.upsert(catalog_item)
+	if not bool(upserted.get("ok", false)):
+		return {
+			"ok": false,
+			"error": "Generated asset was cached as '%s' but could not be added to the catalog: %s" % [entry_id, str(upserted.get("error", ""))],
+			"valid_values": [],
+			"entry_id": entry_id,
+		}
+	var placed_result := _place_cloud_choice(entry_id, "cloud_created", catalog_item, args, source, kind)
+	if not bool(placed_result.get("ok", false)):
+		placed_result["entry_id"] = entry_id
+		placed_result["cost_usd"] = cost_value
+		return placed_result
+	var result := placed_result.duplicate(true)
+	result["via"] = "cloud_created"
+	result["cost_usd"] = cost_value
+	result["entry_id"] = entry_id
+	result["license"] = license
+	result["source"] = entry_source
+	result["metadata"] = metadata.duplicate(true)
+	if has_blendshapes_value != null:
+		result["has_blendshapes"] = bool(has_blendshapes_value)
+	var placement_warnings := _string_array(result.get("warnings", []))
+	for warning in warnings:
+		if warning not in placement_warnings:
+			placement_warnings.append(warning)
+	result["warnings"] = placement_warnings
+	if not placement_warnings.is_empty():
+		result["message"] = " ".join(placement_warnings)
+	return result
+
+
+func generate_cloud_motion(args: Dictionary, source: String = "mcp") -> Dictionary:
+	if not is_cloud_enabled():
+		return {
+			"ok": false,
+			"error": CLOUD_DISABLED_ERROR,
+			"disabled": true,
+			"valid_values": [],
+		}
+	var prompt := str(args.get("prompt", "")).strip_edges()
+	if prompt.is_empty():
+		return {"ok": false, "error": "Parameter 'prompt' is required.", "valid_values": []}
+	var duration_sec := 0.0
+	if args.has("duration_sec") and args.get("duration_sec") != null:
+		var raw_duration: Variant = args.get("duration_sec")
+		if not (raw_duration is int or raw_duration is float):
+			return {"ok": false, "error": "Parameter 'duration_sec' must be a number.", "valid_values": []}
+		duration_sec = float(raw_duration)
+		if duration_sec <= 0.0:
+			return {"ok": false, "error": "Parameter 'duration_sec' must be positive.", "valid_values": []}
+	var display_name := str(args.get("name", prompt)).strip_edges()
+	if display_name.is_empty():
+		display_name = prompt
+	var cache_options := {"style": "", "auto_rig": false}
+	var cached := asset_cache.find_by_query("motion", prompt, cache_options)
+	if not cached.is_empty() and not FileAccess.file_exists(str(cached.get("path", ""))):
+		cached = {}
+	if not cached.is_empty():
+		var cached_id := str(cached.get("id", ""))
+		var used_cached := asset_cache.mark_used(cached_id)
+		if not used_cached.is_empty():
+			cached = used_cached
+		var cached_mapping := motion_library.map_to_humanoid(cached)
+		if not bool(cached_mapping.get("ok", false)):
+			return {
+				"ok": false,
+				"error": str(cached_mapping.get("error", "Could not map the cached motion to the humanoid skeleton.")),
+				"via": "cache",
+				"motion_id": cached_id,
+				"valid_values": cached_mapping.get("available_bones", []),
+			}
+		return _cloud_motion_result("cache", cached, cached_mapping, 0.0)
+	if cloud_provider == null:
+		return {"ok": false, "error": CLOUD_DISABLED_ERROR, "disabled": true, "valid_values": []}
+	var estimate_options: Dictionary = {"duration_sec": duration_sec, "name": display_name}
+	var estimate := cloud_provider.estimate_motion_cost(prompt, estimate_options)
+	if not bool(estimate.get("ok", false)):
+		return {
+			"ok": false,
+			"error": str(estimate.get("error", "Cloud motion cost estimate failed.")),
+			"valid_values": [],
+		}
+	var estimated_cost := float(estimate.get("estimated_usd", 0.0))
+	var currency := str(estimate.get("currency", "USD"))
+	var confirmation := _validate_cloud_confirmation(args, estimated_cost, currency)
+	if not bool(confirmation.get("ok", false)):
+		return confirmation
+	var generated := cloud_provider.generate_motion(prompt, estimate_options)
+	if not bool(generated.get("ok", false)):
+		return {
+			"ok": false,
+			"error": str(generated.get("error", "Cloud motion generation failed.")),
+			"valid_values": [],
+		}
+	var motion_path := str(generated.get("motion_path", "")).strip_edges()
+	var format_value := str(generated.get("format", "glb")).strip_edges().to_lower()
+	if format_value.is_empty():
+		var path_extension := motion_path.get_extension().to_lower()
+		format_value = path_extension if path_extension in ["bvh", "glb"] else "glb"
+	if format_value not in ["bvh", "glb"]:
+		return {"ok": false, "error": "Cloud motion provider returned unsupported format '%s'." % format_value, "valid_values": ["bvh", "glb"]}
+	if motion_path.is_empty() or not FileAccess.file_exists(motion_path):
+		return {"ok": false, "error": "Cloud motion provider returned a missing motion file.", "valid_values": []}
+	var entry_id := asset_cache.fingerprint("motion", prompt, cache_options)
+	var destination := asset_cache.motion_file_path(entry_id, format_value)
+	var copied := _copy_to_library(motion_path, destination)
+	if not bool(copied.get("ok", false)):
+		return {"ok": false, "error": str(copied.get("error", "Could not store the generated motion.")), "valid_values": []}
+	var metadata: Dictionary = {}
+	if generated.get("metadata", null) is Dictionary:
+		metadata = (generated.get("metadata") as Dictionary).duplicate(true)
+	var warnings := _string_array(metadata.get("warnings", []))
+	var license := str(metadata.get("license", "")).strip_edges()
+	if license.is_empty():
+		license = "UNSPECIFIED"
+	var entry_source := str(metadata.get("source", "cloud")).strip_edges()
+	if entry_source.is_empty():
+		entry_source = "cloud"
+	var cost_value := maxf(float(generated.get("cost_usd", estimated_cost)), 0.0)
+	var entry: Dictionary = {
+		"id": entry_id,
+		"kind": "motion",
+		"name": display_name,
+		"query": prompt,
+		"provider": cloud_provider.get_id(),
+		"style": "",
+		"license": license,
+		"source": entry_source,
+		"path": destination,
+		"format": format_value,
+		"bounding_box": [0.0, 0.0, 0.0],
+		"metadata": metadata.duplicate(true),
+		"cost_usd": cost_value,
+		"created_at": Time.get_datetime_string_from_system(),
+		"usage_count": 1,
+		"last_used_at": Time.get_datetime_string_from_system(),
+		"duration_sec": duration_sec,
+	}
+	var stored := asset_cache.store_entry(entry)
+	if str(stored.get("id", "")).is_empty():
+		return {
+			"ok": false,
+			"error": "Could not store the generated motion in the motion library: %s" % str(stored.get("error", "")),
+			"valid_values": [],
+		}
+	var mapping := motion_library.map_to_humanoid(stored)
+	if not bool(mapping.get("ok", false)):
+		return {
+			"ok": false,
+			"error": str(mapping.get("error", "Could not map the generated motion to the humanoid skeleton.")),
+			"via": "cloud_created",
+			"motion_id": entry_id,
+			"format": format_value,
+			"cost_usd": cost_value,
+			"license": license,
+			"source": entry_source,
+			"warnings": warnings,
+			"valid_values": mapping.get("available_bones", []),
+		}
+	var result := _cloud_motion_result("cloud_created", stored, mapping, cost_value)
+	var combined_warnings := _string_array(result.get("warnings", []))
+	for warning in warnings:
+		if warning not in combined_warnings:
+			combined_warnings.append(warning)
+	result["warnings"] = combined_warnings
+	if not combined_warnings.is_empty():
+		result["message"] = " ".join(combined_warnings)
+	return result
 
 
 func add_anchor(args: Dictionary, source: String = "mcp") -> Dictionary:
@@ -1618,6 +2012,10 @@ func _validate_place_prop_args(args: Dictionary) -> Dictionary:
 		return {"ok": false, "error": "Unsupported prop source '%s'." % source, "valid_values": PLACE_SOURCES.duplicate()}
 	if args.has("place") and not (args.get("place") is Dictionary):
 		return {"ok": false, "error": "Parameter 'place' must be an object.", "valid_values": []}
+	return _resolve_layout_target_location(args)
+
+
+func _resolve_layout_target_location(args: Dictionary) -> Dictionary:
 	var target_id := str(args.get("location_id", "")).strip_edges()
 	if target_id.is_empty():
 		target_id = str(studio_core.project_state.get("location_id", "")).strip_edges()
@@ -1840,6 +2238,247 @@ func _unique_prop_id(layout: Dictionary, asset_id: String) -> String:
 		candidate = "%s_%d" % [base, suffix]
 		suffix += 1
 	return candidate
+
+
+func _place_cloud_choice(asset_id: String, via: String, item: Dictionary, args: Dictionary, source: String, kind: String) -> Dictionary:
+	var target := _resolve_layout_target_location(args)
+	if not bool(target.get("ok", false)):
+		return target
+	var query := str(args.get("query", "")).strip_edges()
+	var place_args: Dictionary = {
+		"query": query,
+		"asset_id": asset_id,
+		"location_id": str(target.get("location_id", "")),
+	}
+	if args.get("place", null) is Dictionary:
+		place_args["place"] = (args.get("place") as Dictionary).duplicate(true)
+	var placed := studio_core.command_bus.dispatch(PlacePropCommand.new(self, place_args, source))
+	if not bool(placed.get("ok", false)):
+		return {
+			"ok": false,
+			"error": str(placed.get("error", "Could not place the asset in the target location.")),
+			"valid_values": placed.get("valid_values", []),
+		}
+	var warnings: Array = []
+	if placed.get("warnings", null) is Array:
+		warnings = (placed.get("warnings") as Array).duplicate()
+	return {
+		"ok": true,
+		"via": via,
+		"cost_usd": 0.0,
+		"asset_id": asset_id,
+		"kind": kind,
+		"placed": (placed.get("placed", {}) as Dictionary).duplicate(true) if placed.get("placed", null) is Dictionary else {},
+		"location_id": str(placed.get("location_id", target.get("location_id", ""))),
+		"anchors_count": int(placed.get("anchors_count", 0)),
+		"warnings": warnings,
+		"license": str(item.get("license", "")),
+		"source": str(item.get("source", "")),
+		"style": str(item.get("style", "")),
+	}
+
+
+func _catalog_item_from_cache_entry(entry: Dictionary) -> Dictionary:
+	var entry_id := str(entry.get("id", "")).strip_edges()
+	if entry_id.is_empty():
+		return {}
+	var metadata: Dictionary = entry.get("metadata", {}) if entry.get("metadata", null) is Dictionary else {}
+	var anchors: Array = []
+	if metadata.get("anchors", null) is Array:
+		anchors = (metadata.get("anchors") as Array).duplicate(true)
+	var kind := str(entry.get("kind", "prop"))
+	var bounding_box: Array = [0.5, 0.5, 0.5]
+	if entry.get("bounding_box", null) is Array and (entry.get("bounding_box") as Array).size() == 3:
+		bounding_box = (entry.get("bounding_box") as Array).duplicate()
+	return {
+		"id": entry_id,
+		"name": str(entry.get("name", entry_id)),
+		"category": kind,
+		"style": str(entry.get("style", "")),
+		"tags": [kind, "cloud", str(entry.get("provider", ""))],
+		"bounding_box": bounding_box,
+		"path": str(entry.get("path", "")),
+		"license": str(entry.get("license", "")),
+		"source": str(entry.get("source", "")),
+		"anchors": anchors,
+	}
+
+
+func _is_cloud_catalog_item(item: Dictionary) -> bool:
+	var tags: Variant = item.get("tags", [])
+	if tags is Array and "cloud" in (tags as Array):
+		return true
+	var source := str(item.get("source", "")).strip_edges().to_lower()
+	if source.begins_with("cloud"):
+		return true
+	var asset_id := str(item.get("id", "")).strip_edges()
+	if not asset_id.is_empty():
+		var cached := asset_cache.get_entry(asset_id)
+		if not cached.is_empty() and str(cached.get("kind", "")) != "motion":
+			return true
+	return false
+
+
+func _validate_cloud_confirmation(args: Dictionary, estimated_cost: float, currency: String) -> Dictionary:
+	var provided: Variant = null
+	if args.has("confirm_cost_usd") and args.get("confirm_cost_usd") != null:
+		var raw: Variant = args.get("confirm_cost_usd")
+		if raw is int or raw is float:
+			provided = float(raw)
+	var confirmed := provided != null and absf(float(provided) - estimated_cost) <= 0.000001
+	if confirmed:
+		return {"ok": true, "error": "", "valid_values": []}
+	var message := "Estimated cost is $%.4f %s. To approve, %s set to %.4f." % [
+		estimated_cost, currency, CLOUD_CONFIRM_HINT, estimated_cost
+	]
+	return {
+		"ok": false,
+		"needs_confirmation": true,
+		"estimated_cost_usd": estimated_cost,
+		"currency": currency,
+		"message": message,
+		"error": message,
+		"valid_values": [],
+	}
+
+
+func _copy_to_library(source_path: String, destination: String) -> Dictionary:
+	var serializer := ProjectSerializer.new()
+	if not serializer.is_safe_path(destination, PackedStringArray([AssetCache.ROOT])):
+		return {"ok": false, "error": "Library destination is outside %s." % AssetCache.ROOT}
+	var looks_like_project_path := source_path.begins_with("user://") or source_path.begins_with("res://")
+	if looks_like_project_path:
+		if not serializer.is_safe_path(source_path, PackedStringArray(["user://", "res://"])):
+			return {"ok": false, "error": "Provider output path is outside the allowed project/user roots."}
+	elif not source_path.is_absolute_path() or source_path.contains("..") or source_path.contains("\\") or source_path.contains("\u0000"):
+		return {"ok": false, "error": "Provider output path is unsafe."}
+	if not FileAccess.file_exists(source_path):
+		return {"ok": false, "error": "Provider output file was not found: %s" % source_path}
+	if source_path == destination:
+		return {"ok": true, "error": "", "path": destination}
+	var bytes := FileAccess.get_file_as_bytes(source_path)
+	if bytes.is_empty():
+		return {"ok": false, "error": "Provider output file is empty: %s" % source_path}
+	if bytes.size() > 512 * 1024 * 1024:
+		return {"ok": false, "error": "Provider output file exceeds the 512 MB library safety limit."}
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(destination.get_base_dir()))
+	var file := FileAccess.open(destination, FileAccess.WRITE)
+	if file == null:
+		return {"ok": false, "error": "Could not write library file: %s" % destination}
+	file.store_buffer(bytes)
+	file.close()
+	return {"ok": true, "error": "", "path": destination}
+
+
+func _cloud_bounding_box(metadata: Dictionary, glb_path: String) -> Array:
+	var metadata_box: Variant = metadata.get("bounding_box", null)
+	if metadata_box is Array and (metadata_box as Array).size() == 3:
+		var candidate := [
+			float((metadata_box as Array)[0]),
+			float((metadata_box as Array)[1]),
+			float((metadata_box as Array)[2]),
+		]
+		if candidate[0] > 0.0 and candidate[1] > 0.0 and candidate[2] > 0.0:
+			return candidate
+	var metadata_aabb: Variant = metadata.get("aabb", null)
+	if metadata_aabb is Dictionary and (metadata_aabb as Dictionary).get("size", null) is Array:
+		var size_value: Array = (metadata_aabb as Dictionary).get("size")
+		if size_value.size() == 3 and float(size_value[0]) > 0.0 and float(size_value[1]) > 0.0 and float(size_value[2]) > 0.0:
+			return [float(size_value[0]), float(size_value[1]), float(size_value[2])]
+	var computed := _compute_glb_aabb(glb_path)
+	if computed.size() == 3:
+		return computed
+	return [0.5, 0.5, 0.5]
+
+
+func _compute_glb_aabb(path: String) -> Array:
+	var document := GLTFDocument.new()
+	var state := GLTFState.new()
+	if document.append_from_file(ProjectSettings.globalize_path(path), state) != OK:
+		return []
+	var scene: Node = document.generate_scene(state)
+	if scene == null:
+		return []
+	var collected := _collect_node_aabb(scene, Transform3D.IDENTITY)
+	scene.free()
+	if not bool(collected.get("found", false)):
+		return []
+	var box: AABB = collected.get("aabb", AABB())
+	if box.size.x <= 0.0001 or box.size.y <= 0.0001 or box.size.z <= 0.0001:
+		return []
+	return [box.size.x, box.size.y, box.size.z]
+
+
+func _collect_node_aabb(node: Node, parent_transform: Transform3D) -> Dictionary:
+	var transform := parent_transform
+	if node is Node3D:
+		transform = parent_transform * (node as Node3D).transform
+	var found := false
+	var combined := AABB()
+	if node is MeshInstance3D:
+		var mesh_instance := node as MeshInstance3D
+		if mesh_instance.mesh != null:
+			var box: AABB = transform * mesh_instance.get_aabb()
+			combined = box
+			found = true
+	for child in node.get_children():
+		var child_result := _collect_node_aabb(child, transform)
+		if bool(child_result.get("found", false)):
+			var child_box: AABB = child_result.get("aabb", AABB())
+			if found:
+				combined = combined.merge(child_box)
+			else:
+				combined = child_box
+				found = true
+	return {"found": found, "aabb": combined}
+
+
+func _cloud_motion_result(via: String, entry: Dictionary, mapping: Dictionary, cost_value: float) -> Dictionary:
+	var warnings: Array = []
+	var metadata: Dictionary = entry.get("metadata", {}) if entry.get("metadata", null) is Dictionary else {}
+	if metadata.get("warnings", null) is Array:
+		for warning in metadata.get("warnings", []):
+			if str(warning) not in warnings:
+				warnings.append(str(warning))
+	if mapping.get("warnings", null) is Array:
+		for warning in mapping.get("warnings", []):
+			if str(warning) not in warnings:
+				warnings.append(str(warning))
+	var entry_id := str(entry.get("id", ""))
+	var result: Dictionary = {
+		"ok": true,
+		"error": "",
+		"via": via,
+		"motion_id": entry_id,
+		"id": entry_id,
+		"format": str(entry.get("format", mapping.get("format", "glb"))),
+		"clips": mapping.get("clips", []),
+		"cost_usd": cost_value,
+		"license": str(entry.get("license", "")),
+		"source": str(entry.get("source", "")),
+		"warnings": warnings,
+		"source_path": str(mapping.get("source_path", entry.get("path", ""))),
+		"metadata": metadata.duplicate(true),
+	}
+	if not warnings.is_empty():
+		result["message"] = " ".join(warnings)
+	return result
+
+
+func _warnings_contain(warnings: Array, token: String) -> bool:
+	var wanted := token.strip_edges().to_lower()
+	for warning_value in warnings:
+		if str(warning_value).to_lower().contains(wanted):
+			return true
+	return false
+
+
+func _string_array(value: Variant) -> Array[String]:
+	var out: Array[String] = []
+	if value is Array:
+		for item in value:
+			out.append(str(item))
+	return out
 
 
 func _build_add_anchor_candidate(args: Dictionary) -> Dictionary:

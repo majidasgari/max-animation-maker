@@ -49,6 +49,29 @@ var _quick_content: VBoxContainer
 var _quick_status: Label
 var _current_render_job_id: String = ""
 
+# Optional cloud asset dialog (Phase 5).
+var _cloud_button: Button
+var _cloud_hint_label: Label
+var _cloud_dialog: AcceptDialog
+var _cloud_guidance_label: Label
+var _cloud_prompt_input: LineEdit
+var _cloud_kind_option: OptionButton
+var _cloud_style_input: LineEdit
+var _cloud_auto_rig_check: CheckBox
+var _cloud_estimate_button: Button
+var _cloud_generate_button: Button
+var _cloud_status_label: Label
+var _cloud_estimated_cost_usd: float = 0.0
+var _cloud_estimate_prompt: String = ""
+var _cloud_estimate_kind: String = ""
+var _cloud_estimate_style: String = ""
+var _cloud_estimated_auto_rig: bool = false
+var _motion_prompt_input: LineEdit
+var _motion_generate_button: Button
+var _motion_status_label: Label
+var _motion_pending_cost_usd: float = 0.0
+var _motion_pending_prompt: String = ""
+
 # Quick Properties widgets (rebuilt for the selected Beat).
 var _shot_option: OptionButton
 var _movement_option: OptionButton
@@ -132,6 +155,19 @@ func _build_ui() -> void:
 	_export_btn.pressed.connect(_on_export_pressed)
 	top_hbox.add_child(_export_btn)
 
+	_cloud_button = Button.new()
+	_cloud_button.text = "Cloud Asset (Optional)"
+	_cloud_button.tooltip_text = "Optional paid cloud asset generation (Library-First, disabled by default)"
+	_cloud_button.pressed.connect(_open_cloud_dialog)
+	top_hbox.add_child(_cloud_button)
+
+	_cloud_hint_label = Label.new()
+	_cloud_hint_label.text = "Cloud: off"
+	_cloud_hint_label.tooltip_text = "Cloud module is disabled. Enable it in Settings > Cloud (Optional)."
+	_cloud_hint_label.add_theme_font_size_override("font_size", 10)
+	_cloud_hint_label.add_theme_color_override("font_color", StudioTheme.TEXT_MUTED)
+	top_hbox.add_child(_cloud_hint_label)
+
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top_hbox.add_child(spacer)
@@ -207,6 +243,94 @@ func _build_ui() -> void:
 	_timeline_ui.call("configure", stage_director)
 	_timeline_ui.connect("beat_selected", _on_beat_selected)
 	timeline_panel.add_child(_timeline_ui)
+	_build_cloud_dialog()
+
+
+func _build_cloud_dialog() -> void:
+	_cloud_dialog = AcceptDialog.new()
+	_cloud_dialog.title = "Cloud Asset (Optional)"
+	_cloud_dialog.ok_button_text = "Close"
+	_cloud_dialog.min_size = Vector2i(560, 520)
+	var content := VBoxContainer.new()
+	content.add_theme_constant_override("separation", 8)
+	_cloud_dialog.add_child(content)
+
+	_cloud_guidance_label = Label.new()
+	_cloud_guidance_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_cloud_guidance_label.add_theme_color_override("font_color", StudioTheme.TEXT_SECONDARY)
+	_cloud_guidance_label.text = "Cloud module is disabled. Enable it in Settings > Cloud (Optional) to create unique props, characters or motions from a text prompt."
+	content.add_child(_cloud_guidance_label)
+
+	var query_label := Label.new()
+	query_label.text = "PROMPT (PROP OR CHARACTER)"
+	query_label.add_theme_font_size_override("font_size", 11)
+	query_label.add_theme_color_override("font_color", StudioTheme.GOLD)
+	content.add_child(query_label)
+	_cloud_prompt_input = LineEdit.new()
+	_cloud_prompt_input.placeholder_text = "e.g. bronze dragon-shaped candelabra"
+	content.add_child(_cloud_prompt_input)
+
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	content.add_child(row)
+	_cloud_kind_option = OptionButton.new()
+	_cloud_kind_option.add_item("prop")
+	_cloud_kind_option.add_item("character")
+	row.add_child(_cloud_kind_option)
+	_cloud_auto_rig_check = CheckBox.new()
+	_cloud_auto_rig_check.text = "Auto-rig skeleton (optional)"
+	row.add_child(_cloud_auto_rig_check)
+
+	var style_label := Label.new()
+	style_label.text = "STYLE (OPTIONAL)"
+	style_label.add_theme_font_size_override("font_size", 10)
+	style_label.add_theme_color_override("font_color", StudioTheme.TEXT_MUTED)
+	content.add_child(style_label)
+	_cloud_style_input = LineEdit.new()
+	_cloud_style_input.placeholder_text = "e.g. stylized"
+	content.add_child(_cloud_style_input)
+
+	var buttons := HBoxContainer.new()
+	buttons.add_theme_constant_override("separation", 8)
+	content.add_child(buttons)
+	_cloud_estimate_button = Button.new()
+	_cloud_estimate_button.text = "Estimate"
+	_cloud_estimate_button.tooltip_text = "Check the local catalog and permanent cache first; otherwise show the estimated cost without generating."
+	_cloud_estimate_button.pressed.connect(_on_cloud_estimate_pressed)
+	buttons.add_child(_cloud_estimate_button)
+	_cloud_generate_button = Button.new()
+	_cloud_generate_button.text = "Generate & Place"
+	_cloud_generate_button.add_theme_stylebox_override("normal", StudioTheme.make_primary_button_style())
+	_cloud_generate_button.pressed.connect(_on_cloud_generate_pressed)
+	buttons.add_child(_cloud_generate_button)
+
+	_cloud_status_label = Label.new()
+	_cloud_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_cloud_status_label.add_theme_font_size_override("font_size", 11)
+	_cloud_status_label.add_theme_color_override("font_color", StudioTheme.TEXT_MUTED)
+	content.add_child(_cloud_status_label)
+
+	content.add_child(HSeparator.new())
+	var motion_label := Label.new()
+	motion_label.text = "TEXT-TO-MOTION (OPTIONAL)"
+	motion_label.add_theme_font_size_override("font_size", 11)
+	motion_label.add_theme_color_override("font_color", StudioTheme.GOLD)
+	content.add_child(motion_label)
+	_motion_prompt_input = LineEdit.new()
+	_motion_prompt_input.placeholder_text = "e.g. slow ceremonial bow"
+	content.add_child(_motion_prompt_input)
+	_motion_generate_button = Button.new()
+	_motion_generate_button.text = "Generate Motion"
+	_motion_generate_button.pressed.connect(_on_cloud_motion_pressed)
+	content.add_child(_motion_generate_button)
+	_motion_status_label = Label.new()
+	_motion_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_motion_status_label.add_theme_font_size_override("font_size", 11)
+	_motion_status_label.add_theme_color_override("font_color", StudioTheme.TEXT_MUTED)
+	content.add_child(_motion_status_label)
+
+	add_child(_cloud_dialog)
+	_refresh_cloud_ui()
 
 
 func _build_stage() -> void:
@@ -258,6 +382,7 @@ func _refresh_all() -> void:
 	_refresh_timeline_selection()
 	_rebuild_quick_panel()
 	_refresh_user_anchor_markers()
+	_refresh_cloud_ui()
 
 
 func _refresh_location_options() -> void:
@@ -372,6 +497,212 @@ func _on_export_pressed() -> void:
 		_refresh_header()
 	else:
 		_set_status("Export failed: %s" % str(result.get("error", "")))
+
+
+# ── Optional Cloud Asset section (Phase 5) ───────────────────────────────
+
+func refresh_cloud_ui() -> void:
+	_refresh_cloud_ui()
+
+
+func _refresh_cloud_ui() -> void:
+	var enabled := stage_director != null and stage_director.is_cloud_enabled()
+	if _cloud_button != null:
+		_cloud_button.disabled = not enabled
+		_cloud_button.tooltip_text = (
+			"Optional paid cloud asset generation (Library-First, explicit cost confirmation)"
+			if enabled
+			else "Cloud module is disabled. Enable it in Settings > Cloud (Optional)."
+		)
+	if _cloud_hint_label != null:
+		_cloud_hint_label.visible = not enabled
+		_cloud_hint_label.text = "Cloud: off"
+	if _cloud_guidance_label != null:
+		_cloud_guidance_label.visible = not enabled
+	if _cloud_prompt_input != null:
+		_cloud_prompt_input.editable = enabled
+	if _cloud_kind_option != null:
+		_cloud_kind_option.disabled = not enabled
+	if _cloud_style_input != null:
+		_cloud_style_input.editable = enabled
+	if _cloud_auto_rig_check != null:
+		_cloud_auto_rig_check.disabled = not enabled
+	if _cloud_estimate_button != null:
+		_cloud_estimate_button.disabled = not enabled
+	if _cloud_generate_button != null:
+		_cloud_generate_button.disabled = not enabled
+	if _motion_prompt_input != null:
+		_motion_prompt_input.editable = enabled
+	if _motion_generate_button != null:
+		_motion_generate_button.disabled = not enabled
+
+
+func _open_cloud_dialog() -> void:
+	if _cloud_dialog == null:
+		return
+	if stage_director == null or not stage_director.is_cloud_enabled():
+		_refresh_cloud_ui()
+		_cloud_status_label.text = StageDirector.CLOUD_DISABLED_ERROR if stage_director != null else "Cloud module is disabled."
+		return
+	_refresh_cloud_ui()
+	_cloud_dialog.popup_centered(Vector2i(560, 520))
+
+
+func _cloud_prompt_style() -> String:
+	return _cloud_style_input.text.strip_edges() if _cloud_style_input != null else ""
+
+
+func _cloud_prompt_kind() -> String:
+	if _cloud_kind_option == null or _cloud_kind_option.item_count == 0:
+		return "prop"
+	return _cloud_kind_option.get_item_text(_cloud_kind_option.selected)
+
+
+func _cloud_estimate_matches(prompt: String, kind: String, style: String, auto_rig: bool) -> bool:
+	return (
+		not _cloud_estimate_prompt.is_empty()
+		and _cloud_estimate_prompt == prompt
+		and _cloud_estimate_kind == kind
+		and _cloud_estimate_style == style
+		and _cloud_estimated_auto_rig == auto_rig
+	)
+
+
+func _on_cloud_estimate_pressed() -> void:
+	if stage_director == null:
+		return
+	if not stage_director.is_cloud_enabled():
+		_cloud_status_label.text = StageDirector.CLOUD_DISABLED_ERROR
+		return
+	var prompt := _cloud_prompt_input.text.strip_edges()
+	if prompt.is_empty():
+		_cloud_status_label.text = "Enter a prompt first."
+		return
+	var kind := _cloud_prompt_kind()
+	var style := _cloud_prompt_style()
+	var auto_rig := _cloud_auto_rig_check.button_pressed
+	var args: Dictionary = {"query": prompt, "kind": kind, "auto_rig": auto_rig}
+	if not style.is_empty():
+		args["style"] = style
+	var result := stage_director.create_cloud_asset(args, "ui")
+	_cloud_estimated_cost_usd = 0.0
+	_cloud_estimate_prompt = ""
+	_cloud_estimate_kind = ""
+	_cloud_estimate_style = ""
+	_cloud_estimated_auto_rig = false
+	if bool(result.get("ok", false)):
+		var via := str(result.get("via", ""))
+		if via == "local_catalog":
+			_cloud_status_label.text = "Found in the local catalog (no cost). Placed as '%s'." % str(result.get("placed", {}).get("id", ""))
+		elif via == "cache":
+			_cloud_status_label.text = "Found in the permanent cache (no cost). Placed as '%s'." % str(result.get("placed", {}).get("id", ""))
+		else:
+			_cloud_status_label.text = "Generated and placed (cost $%.4f)." % float(result.get("cost_usd", 0.0))
+			_show_cloud_warnings(result)
+		return
+	if bool(result.get("needs_confirmation", false)):
+		_cloud_estimated_cost_usd = float(result.get("estimated_cost_usd", 0.0))
+		_cloud_estimate_prompt = prompt
+		_cloud_estimate_kind = kind
+		_cloud_estimate_style = style
+		_cloud_estimated_auto_rig = auto_rig
+		_cloud_status_label.text = "Estimated cost: $%.4f USD. Press 'Generate & Place' to confirm and generate." % _cloud_estimated_cost_usd
+		return
+	_cloud_status_label.text = "Estimate failed: %s" % str(result.get("error", "unknown error"))
+
+
+func _on_cloud_generate_pressed() -> void:
+	if stage_director == null:
+		return
+	if not stage_director.is_cloud_enabled():
+		_cloud_status_label.text = StageDirector.CLOUD_DISABLED_ERROR
+		return
+	var prompt := _cloud_prompt_input.text.strip_edges()
+	if prompt.is_empty():
+		_cloud_status_label.text = "Enter a prompt first."
+		return
+	var kind := _cloud_prompt_kind()
+	var style := _cloud_prompt_style()
+	var auto_rig := _cloud_auto_rig_check.button_pressed
+	var args: Dictionary = {"query": prompt, "kind": kind, "auto_rig": auto_rig}
+	if not style.is_empty():
+		args["style"] = style
+	if _cloud_estimate_matches(prompt, kind, style, auto_rig):
+		args["confirm_cost_usd"] = _cloud_estimated_cost_usd
+	var result := stage_director.create_cloud_asset(args, "ui")
+	if bool(result.get("ok", false)):
+		var via := str(result.get("via", ""))
+		if via == "local_catalog":
+			_cloud_status_label.text = "Placed from the local catalog (cost $0)."
+		elif via == "cache":
+			_cloud_status_label.text = "Placed from the permanent cache (cost $0)."
+		else:
+			_cloud_status_label.text = "Generated and placed for $%.4f (license: %s)." % [
+				float(result.get("cost_usd", 0.0)), str(result.get("license", ""))
+			]
+		_cloud_estimate_prompt = ""
+		_cloud_estimated_cost_usd = 0.0
+		_show_cloud_warnings(result)
+	elif bool(result.get("needs_confirmation", false)):
+		_cloud_estimated_cost_usd = float(result.get("estimated_cost_usd", 0.0))
+		_cloud_estimate_prompt = prompt
+		_cloud_estimate_kind = kind
+		_cloud_estimate_style = style
+		_cloud_estimated_auto_rig = auto_rig
+		_cloud_status_label.text = "Cost confirmation required: $%.4f USD. Press 'Generate & Place' again to confirm." % _cloud_estimated_cost_usd
+	elif bool(result.get("disabled", false)):
+		_cloud_status_label.text = str(result.get("error", "Cloud module is disabled."))
+	else:
+		_cloud_status_label.text = "Generation failed: %s" % str(result.get("error", "unknown error"))
+
+
+func _show_cloud_warnings(result: Dictionary) -> void:
+	var warnings: Variant = result.get("warnings", [])
+	if warnings is Array and not (warnings as Array).is_empty():
+		var text := ""
+		for warning in warnings:
+			if not text.is_empty():
+				text += " "
+			text += str(warning)
+		_cloud_status_label.text += " " + text
+
+
+func _on_cloud_motion_pressed() -> void:
+	if stage_director == null:
+		return
+	if not stage_director.is_cloud_enabled():
+		_motion_status_label.text = StageDirector.CLOUD_DISABLED_ERROR
+		return
+	var prompt := _motion_prompt_input.text.strip_edges()
+	if prompt.is_empty():
+		_motion_status_label.text = "Enter a motion prompt first."
+		return
+	var args: Dictionary = {"prompt": prompt}
+	if not _motion_pending_prompt.is_empty() and _motion_pending_prompt == prompt:
+		args["confirm_cost_usd"] = _motion_pending_cost_usd
+	var result := stage_director.generate_cloud_motion(args, "ui")
+	if bool(result.get("ok", false)):
+		_motion_pending_prompt = ""
+		_motion_pending_cost_usd = 0.0
+		var via := str(result.get("via", ""))
+		_motion_status_label.text = "Motion %s (%s, %d clip(s), cost $%.4f, license %s)." % [
+			"loaded from cache" if via == "cache" else "generated",
+			str(result.get("format", "")),
+			(result.get("clips", []) as Array).size(),
+			float(result.get("cost_usd", 0.0)),
+			str(result.get("license", "")),
+		]
+		var warnings: Variant = result.get("warnings", [])
+		if warnings is Array and not (warnings as Array).is_empty():
+			_motion_status_label.text += " " + " ".join(warnings)
+	elif bool(result.get("needs_confirmation", false)):
+		_motion_pending_cost_usd = float(result.get("estimated_cost_usd", 0.0))
+		_motion_pending_prompt = prompt
+		_motion_status_label.text = "Cost confirmation required: $%.4f USD. Press 'Generate Motion' again to confirm." % _motion_pending_cost_usd
+	elif bool(result.get("disabled", false)):
+		_motion_status_label.text = str(result.get("error", "Cloud module is disabled."))
+	else:
+		_motion_status_label.text = "Motion failed: %s" % str(result.get("error", "unknown error"))
 
 
 func _on_render_progress(job_id: String, fraction: float, label: String) -> void:

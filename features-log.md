@@ -1,5 +1,15 @@
 # تاریخ‌نگار توسعه (`features-log.md`)
 
+## ۱۴۰۵/۰۹/۳۰ — فاز ۵: خلق اختیاری از صفر با `Cloud API`، کتابخانهٔ دائمی و تأیید هزینه
+- افزودن اینترفیس پلاگین‌پذیر `CloudAssetProvider` و پیاده‌سازی همگام `CloudHttpProvider` با بخش `[cloud]` در `user://studio_settings.cfg` (پیش‌فرض خاموش) شامل APIهای تصویر، Image-to-3D، Auto-Rig اختیاری و Text-to-Motion با مهلت، سقف دانلود و سیاست HTTPS/loopback.
+- پیاده‌سازی پایپ‌لاین `Text → Image → GLB` (پشتیبانی b64/URL)، ریگ اختیاری با هشدار شفاف نبود BlendShapes و حرکت `bvh`/`glb`؛ کلیدها فقط در هدر Authorization می‌مانند و در خطا/خروجی ابزارها نمی‌آیند.
+- ساخت کتابخانهٔ دائمی `AssetCache` زیر `user://library/` با ایندکس اتمیک `index.json`، فینگرپرینت کوتاه sha256 از query/style/auto_rig، مسیرهای `assets/<id>/model.glb` و `motions/<id>/motion.<ext>`، شمارندهٔ استفاده و اعتبارسنجی مسیر امن.
+- ساخت `MotionLibrary` برای نگاشت حرکت‌های GLB با `GLTFDocument` و BVH با پارسر سبک روی نام استخوان‌های استاندارد انسان‌نما؛ نگاشت نام‌های رایج `mixamorig`/`LeftUpLeg` و خطای شفاف همراه فهرست استخوان‌ها.
+- افزودن جریان Library-First و تأیید هزینه در `StageDirector`: جست‌وجوی کاتالوگ محلی، کش دائمی، برآورد هزینه، الزام `confirm_cost_usd`، ذخیرهٔ دائمی و جای‌گذاری Prop از مسیر `CommandBus` موجود با Undo/Redo؛ `generate_cloud_motion` با همان قواعد.
+- گسترش سازگار `search_and_place_prop` در `MCP` برای `source:"cloud"`/`confirm_cost_usd` بدون افزودن ابزار (همچنان ۱۴ ابزار کل) و حفظ کامل مسیرهای محلی/`auto`.
+- افزودن دیالوگ اختیاری `Cloud Asset (Optional)` در نمای صحنه با حالت غیرفعال/راهنما، تخمین، تأیید هزینه، هشدارها و بخش حرکت؛ افزودن تب `Cloud (Optional)` به تنظیمات با فیلدهای URL/کلید/مدل/هزینه/لایسنس و کلیدهای secret.
+- مستندسازی کامل قرارداد HTTP در `docs/CLOUD_PROVIDERS.md`، به‌روزرسانی اسناد زنده/امنیتی/README و افزودن تست پذیرش `tests/unit/test_phase5_cloud.gd` با ارائه‌دهندهٔ تقلبی و HTTP Fixture؛ سبز شدن `make check` و `make test` با ۱۱ فایل تست.
+
 ## ۱۴۰۵/۱۰/۰۱ — فاز ۴: لوکیشن‌سازی هوشمند، Layout DSL، کیت CC0، کاتالوگ SQLite و Poly Haven
 - افزودن `LayoutDSL` برای توصیف ساختاری اتاق (ابعاد، رنگ، در/پنجره، props و روابط نسبی) با اعتبارسنجی سخت‌گیرانه و `ConstraintSolver` خالص برای چیدمان بدون هم‌پوشانی، رزرو راهروی عبور تا مرکز، جابه‌جایی/حذف با هشدار و تولید خودکار anchorهای doorway/sit/lean_surface/look_target/stand.
 - ساخت `RoomBuilder` (دیوارهای دارای بازشو و چارچوب/شیشه، برخوردهای فیزیکی و NavigationRegion3D) و اتصال `SceneManager` به لوکیشن‌های `generated://` بدون فایل `.tscn`؛ لوکیشن‌ها در `user://locations` ذخیره و با `LocationCatalog` اسکن/اعتبارسنجی می‌شوند.

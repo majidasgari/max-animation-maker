@@ -4,7 +4,7 @@
 
 ## وضعیت فعلی
 
-پروژه در پایان **فاز ۴** قرار دارد: Character Studio (فاز ۱)، لندمارک‌ها و موتور کارگردانی معنایی صحنه (فاز ۲)، تایم‌لاین کارتی/صدا/`Smart Snap`/خروجی `MP4` (فاز ۳) و لوکیشن‌سازی هوشمند با `Layout DSL`، کیت رویه‌ای `CC0`، کاتالوگ `SQLite`، کلاینت `Poly Haven` و ویرایشگر یک‌کلیکهٔ anchor (فاز ۴) پیاده‌سازی و با تست‌های خودکار تأیید شده‌اند. سرور محلی `MCP` اکنون ۱۴ ابزار معنایی دارد. پیاده‌سازی فازهای بعدی طبق [docs/MASTER_PLAN.md](file:///data/Codes/max/max-animation-maker/docs/MASTER_PLAN.md) و پیگیری پیشرفت در [PROGRESS.md](file:///data/Codes/max/max-animation-maker/PROGRESS.md) انجام می‌شود.
+پروژه در پایان **فاز ۵** قرار دارد: Character Studio (فاز ۱)، لندمارک‌ها و موتور کارگردانی معنایی صحنه (فاز ۲)، تایم‌لاین کارتی/صدا/`Smart Snap`/خروجی `MP4` (فاز ۳)، لوکیشن‌سازی هوشمند با `Layout DSL`، کیت رویه‌ای `CC0`، کاتالوگ `SQLite`، کلاینت `Poly Haven` و ویرایشگر یک‌کلیکهٔ anchor (فاز ۴) و ماژول **اختیاری و کش‌محور خلق دارایی/حرکت با `Cloud API`** (فاز ۵) پیاده‌سازی و با تست‌های خودکار تأیید شده‌اند. ماژول ابری به‌صورت پیش‌فرض خاموش است؛ فقط پس از فعال‌سازی در تنظیمات، پیکربندی سرویس و تأیید صریح هزینهٔ نمایش‌داده‌شده استفاده می‌شود. سرور محلی `MCP` همچنان ۱۴ ابزار معنایی دارد. پیاده‌سازی فازهای بعدی طبق [docs/MASTER_PLAN.md](file:///data/Codes/max/max-animation-maker/docs/MASTER_PLAN.md) و پیگیری پیشرفت در [PROGRESS.md](file:///data/Codes/max/max-animation-maker/PROGRESS.md) انجام می‌شود.
 
 ## پیش‌نیازها
 
@@ -32,9 +32,17 @@ make run
 make run-compat
 ```
 
+## ماژول ابری اختیاری (فاز ۵)
+
+- در حالت پیش‌فرض (`[cloud] enabled=false` در `user://studio_settings.cfg`) هیچ فعالیت شبکه‌ای یا هزینه‌ای رخ نمی‌دهد.
+- برای فعال‌سازی، در **Settings → Cloud (Optional)** کلیدها/آدرس‌ها/مدل‌های سرویس‌های تصویر، Image-to-3D، Auto-Rig و Text-to-Motion را وارد کنید. کلیدها فقط در تنظیمات محلی می‌مانند و در مخزن/لاگ/خروجی ابزارها برگردانده نمی‌شوند.
+- جریان همیشه **Library-First** است: ابتدا کاتالوگ محلی و کتابخانهٔ دائمی `user://library/`، سپس نمایش هزینهٔ تقریبی و تأیید صریح با `confirm_cost_usd`، و در نهایت تولید و ذخیرهٔ دائمی برای استفادهٔ رایگان در صحنه‌ها/پروژه‌های بعدی.
+- قرارداد دقیق Endpointها، نمونه‌های JSON، سیاست لایسنس و محدودیت‌ها در [docs/CLOUD_PROVIDERS.md](file:///data/Codes/max/max-animation-maker/docs/CLOUD_PROVIDERS.md) آمده است.
+
 ## مستندات کلیدی
 
 - [docs/MASTER_PLAN.md](file:///data/Codes/max/max-animation-maker/docs/MASTER_PLAN.md) — طرح جامع فنی و نقشه‌ی فازهای ۰ تا ۶
+- [docs/CLOUD_PROVIDERS.md](file:///data/Codes/max/max-animation-maker/docs/CLOUD_PROVIDERS.md) — قرارداد HTTP، تنظیمات، هزینه و لایسنس ماژول ابری اختیاری فاز ۵
 - [AGENTS.md](file:///data/Codes/max/max-animation-maker/AGENTS.md) — راهنمای توسعه، مرزها و دستورهای مخزن
 - [PROGRESS.md](file:///data/Codes/max/max-animation-maker/PROGRESS.md) — ردیاب وضعیت فازها و تصمیم‌های فنی
 - [FEATURES.md](file:///data/Codes/max/max-animation-maker/FEATURES.md) — مرجع قابلیت‌های محصول
