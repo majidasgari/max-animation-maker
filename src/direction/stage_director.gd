@@ -1216,6 +1216,28 @@ func set_render_viewport(viewport: SubViewport) -> void:
 	render_viewport = viewport
 
 
+func capture_viewport_snapshot(include_annotations: bool = false) -> Dictionary:
+	if DisplayServer.get_name() == "headless":
+		return {"ok": false, "error": VisualCritic.SNAPSHOT_DISPLAY_ERROR}
+	if render_viewport == null or not is_instance_valid(render_viewport):
+		return {
+			"ok": false,
+			"error": "No render viewport is available. Call set_render_viewport() from the Stage UI first.",
+		}
+	var snapshot := VisualCritic.capture_snapshot(render_viewport)
+	if not bool(snapshot.get("ok", false)):
+		return snapshot
+	snapshot["mime"] = "image/jpeg"
+	if include_annotations:
+		var beats: Array = studio_core.project_state.get("beats", []) if studio_core.project_state.get("beats", []) is Array else []
+		snapshot["annotations"] = {
+			"location_id": str(studio_core.project_state.get("location_id", "")),
+			"beat_count": beats.size(),
+			"scene_summary": get_scene_summary_text(),
+		}
+	return snapshot
+
+
 func get_render_job(job_id: String) -> Dictionary:
 	if not _render_jobs.has(job_id):
 		return {

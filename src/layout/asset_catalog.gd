@@ -16,7 +16,7 @@ var _init_result: Dictionary = {}
 func ensure_initialized() -> Dictionary:
 	if _initialized:
 		return {"ok": true, "error": ""}
-	_init_result = _run_cli("init", ["--seed", _absolute(SEED_PATH)])
+	_init_result = _run_cli("init", ["--seed", _resolve_seed_path()])
 	_initialized = bool(_init_result.get("ok", false))
 	if not bool(_init_result.get("ok", false)):
 		last_error = str(_init_result.get("error", "Asset catalog initialization failed."))
@@ -141,12 +141,14 @@ func get_all_metadata() -> Dictionary:
 
 
 func _run_cli(subcommand: String, extra_args: Array) -> Dictionary:
-	var cli_abs := _absolute(CLI_PATH)
-	if not FileAccess.file_exists(cli_abs):
+	var cli_abs := _resolve_cli_path()
+	if cli_abs.is_empty():
 		return {"ok": false, "error": "Catalog CLI not found: %s" % CLI_PATH}
 	var python := OS.get_environment("STUDIO_PYTHON").strip_edges()
 	if python.is_empty():
 		python = "python3"
+	if not ProjectSerializer.is_safe_process_argument(python):
+		return {"ok": false, "error": "STUDIO_PYTHON contains characters that are unsafe for the process runner."}
 	var args := PackedStringArray([cli_abs, subcommand, "--db", _absolute(DB_PATH)])
 	for arg in extra_args:
 		args.append(str(arg))
@@ -181,6 +183,32 @@ func _parse_output(text: String) -> Variant:
 		if candidate is Dictionary:
 			return candidate
 	return null
+
+
+func _resolve_cli_path() -> String:
+	var exe_dir := OS.get_executable_path().get_base_dir()
+	var candidates := [
+		exe_dir.path_join("tools/catalog/catalog_cli.py"),
+		exe_dir.path_join("catalog_cli.py"),
+		_absolute(CLI_PATH),
+	]
+	for candidate in candidates:
+		if FileAccess.file_exists(candidate):
+			return candidate
+	return ""
+
+
+func _resolve_seed_path() -> String:
+	var exe_dir := OS.get_executable_path().get_base_dir()
+	var candidates := [
+		exe_dir.path_join("assets/catalog/starter_catalog.json"),
+		exe_dir.path_join("catalog/starter_catalog.json"),
+		_absolute(SEED_PATH),
+	]
+	for candidate in candidates:
+		if FileAccess.file_exists(candidate):
+			return candidate
+	return _absolute(SEED_PATH)
 
 
 func _absolute(path: String) -> String:

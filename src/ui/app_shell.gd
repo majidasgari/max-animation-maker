@@ -61,6 +61,8 @@ var _cloud_prop_cost_input: LineEdit
 var _cloud_motion_cost_input: LineEdit
 var _cloud_output_license_input: LineEdit
 var _cloud_max_download_input: LineEdit
+var _visual_critic_check: CheckBox
+var _performance_profile_option: OptionButton
 
 
 func _ready() -> void:
@@ -276,6 +278,7 @@ func _build_ui() -> void:
 	_stage_view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_stage_view.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_stage_view.visible = false
+	_stage_view.connect("visual_critic_requested", _on_visual_critic_requested)
 	body_hbox.add_child(_stage_view)
 
 	_chat_sidebar = CHAT_SIDEBAR_SCENE.instantiate()
@@ -378,6 +381,43 @@ func _build_settings_dialog() -> void:
 	_cloud_output_license_input = _add_setting_field(cloud_box, "Declared output license (e.g. CC0-1.0)", "CC0-1.0", false)
 	_cloud_max_download_input = _add_setting_field(cloud_box, "Max download size (MB)", "80", false)
 
+	var critic_perf_scroll := ScrollContainer.new()
+	critic_perf_scroll.name = "Critic & Performance"
+	critic_perf_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	tabs.add_child(critic_perf_scroll)
+	var critic_perf_box := VBoxContainer.new()
+	critic_perf_box.add_theme_constant_override("separation", 8)
+	critic_perf_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	critic_perf_scroll.add_child(critic_perf_box)
+
+	var critic_note := Label.new()
+	critic_note.text = "Visual Critic is optional and disabled by default. When enabled and run, it sends a 512x288 JPEG viewport snapshot to the configured Flash model and allows at most two corrections through set_camera_shot/add_or_update_beat/list_locations_and_actions."
+	critic_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	critic_note.add_theme_color_override("font_color", StudioTheme.TEXT_SECONDARY)
+	critic_note.add_theme_font_size_override("font_size", 11)
+	critic_perf_box.add_child(critic_note)
+	_visual_critic_check = CheckBox.new()
+	_visual_critic_check.text = "Enable Visual Critic (max 2 retries)"
+	critic_perf_box.add_child(_visual_critic_check)
+
+	var profile_label := Label.new()
+	profile_label.text = "Preview Performance Profile (Live / Export)"
+	profile_label.add_theme_color_override("font_color", StudioTheme.TEXT_SECONDARY)
+	critic_perf_box.add_child(profile_label)
+	_performance_profile_option = OptionButton.new()
+	_performance_profile_option.add_item("Live Preview (Laptop Friendly)")
+	_performance_profile_option.set_item_metadata(0, "live")
+	_performance_profile_option.add_item("Export Quality")
+	_performance_profile_option.set_item_metadata(1, "export")
+	critic_perf_box.add_child(_performance_profile_option)
+
+	var profile_note := Label.new()
+	profile_note.text = "Live Preview uses 0.85 internal 3D scale, lightweight shadows and no SSAO/glow. Export Quality is applied automatically while rendering MP4 and the viewport returns to Live afterwards."
+	profile_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	profile_note.add_theme_color_override("font_color", StudioTheme.TEXT_SECONDARY)
+	profile_note.add_theme_font_size_override("font_size", 11)
+	critic_perf_box.add_child(profile_note)
+
 	_settings_dialog.confirmed.connect(func() -> void:
 		_llm_client.save_settings(_url_input.text, _key_input.text, _model_input.text)
 		_mcp_guard.auth_token = _token_input.text.strip_edges()
@@ -387,6 +427,7 @@ func _build_settings_dialog() -> void:
 			_start_mcp_server()
 		_save_tts_settings()
 		_save_cloud_settings()
+		_save_critic_performance_settings()
 	)
 	add_child(_settings_dialog)
 
@@ -500,6 +541,37 @@ func _save_cloud_settings() -> void:
 		_stage_view.call("refresh_cloud_ui")
 
 
+func _populate_critic_performance_settings() -> void:
+	if _visual_critic_check == null:
+		return
+	var critic_settings := VisualCritic.get_settings()
+	_visual_critic_check.button_pressed = bool(critic_settings.get("enabled", false))
+	var saved_profile := PerformanceProfiles.get_saved_preview_profile()
+	if _performance_profile_option != null:
+		for i in range(_performance_profile_option.item_count):
+			if str(_performance_profile_option.get_item_metadata(i)) == saved_profile:
+				_performance_profile_option.select(i)
+				break
+
+
+func _save_critic_performance_settings() -> void:
+	if _visual_critic_check != null:
+		var existing := VisualCritic.get_settings()
+		VisualCritic.save_settings(_visual_critic_check.button_pressed, int(existing.get("max_retries", VisualCritic.MAX_RETRIES)))
+	var selected_profile := PerformanceProfiles.get_saved_preview_profile()
+	if _performance_profile_option != null and _performance_profile_option.selected >= 0:
+		selected_profile = str(_performance_profile_option.get_item_metadata(_performance_profile_option.selected))
+	PerformanceProfiles.save_preview_profile(selected_profile)
+	_apply_performance_profile(selected_profile)
+
+
+func _apply_performance_profile(profile: String) -> void:
+	if _char_studio != null and _char_studio.has_method("apply_performance_profile"):
+		_char_studio.call("apply_performance_profile", profile)
+	if _stage_view != null and _stage_view.has_method("apply_performance_profile"):
+		_stage_view.call("apply_performance_profile", profile)
+
+
 func _parse_float_or(text_value: String, fallback: float) -> float:
 	var cleaned := text_value.strip_edges()
 	if cleaned.is_valid_float():
@@ -555,6 +627,7 @@ func _open_settings_dialog() -> void:
 	_token_input.text = _mcp_guard.auth_token
 	_populate_tts_settings()
 	_populate_cloud_settings()
+	_populate_critic_performance_settings()
 	_settings_dialog.popup_centered()
 
 
@@ -574,6 +647,14 @@ func _switch_mode(show_stage: bool) -> void:
 func _toggle_chat_sidebar() -> void:
 	_chat_sidebar.visible = not _chat_sidebar.visible
 	StudioTheme.apply_pill_state(_chat_toggle_btn, _chat_sidebar.visible)
+
+
+func _on_visual_critic_requested(beat_id: String) -> void:
+	if _director_agent == null:
+		_stage_view.call("show_visual_critic_result", {"ok": false, "error": "DirectorAgent is not initialized."})
+		return
+	var result: Dictionary = await _director_agent.run_visual_critic(beat_id)
+	_stage_view.call("show_visual_critic_result", result)
 
 
 func _on_files_dropped(files: PackedStringArray) -> void:

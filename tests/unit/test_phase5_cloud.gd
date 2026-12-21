@@ -1128,7 +1128,7 @@ func _animation_track_paths(animation: Animation) -> Array:
 func _test_mcp_routing() -> bool:
 	var guard := MCPSecurityGuard.new()
 	var registry := MCPToolRegistry.new(_engine, guard, _director)
-	if not _require(registry.get_all_mcp_tools().size() == 14 and registry.get_mcp_tools().size() == 9 and MCPSecurityGuard.ALLOWED_TOOLS.size() == 14, "Phase 5 must not add MCP tools (still 14 total / 9 legacy)"):
+	if not _require(registry.get_all_mcp_tools().size() == 15 and registry.get_mcp_tools().size() == 9 and MCPSecurityGuard.ALLOWED_TOOLS.size() == 15, "Phase 5 must not add MCP tools (still 15 total / 9 legacy)"):
 		return false
 	var search_tool: Dictionary = {}
 	for tool_variant in registry.get_all_mcp_tools():
@@ -1185,7 +1185,7 @@ func _test_mcp_routing() -> bool:
 		"MCP source:cloud with the matching confirm_cost_usd must generate once: " + str(mcp_created.get("error", ""))
 	):
 		return false
-	print("  MCP 14 tools unchanged + search_and_place_prop cloud routing with cost confirmation OK")
+	print("  MCP 15 tools unchanged + search_and_place_prop cloud routing with cost confirmation OK")
 	return true
 
 

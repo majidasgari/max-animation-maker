@@ -245,12 +245,16 @@ func duplicate_character(char_id: String) -> Dictionary:
 
 
 func delete_character(char_id: String) -> Dictionary:
+	if not CharacterRecipeSchema.is_safe_id(char_id):
+		return {"ok": false, "error": "Unsafe character id."}
 	var json_path := USER_CHAR_DIR + char_id + ".char.json"
+	if not studio_core.serializer.is_safe_path(json_path, PackedStringArray([USER_CHAR_DIR])):
+		return {"ok": false, "error": "Unsafe character delete path."}
 	if not FileAccess.file_exists(json_path):
 		return {"ok": false, "error": "Built-in starter characters cannot be deleted."}
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(json_path))
 	var thumb_path := USER_CHAR_DIR + char_id + ".png"
-	if FileAccess.file_exists(thumb_path):
+	if studio_core.serializer.is_safe_path(thumb_path, PackedStringArray([USER_CHAR_DIR])) and FileAccess.file_exists(thumb_path):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(thumb_path))
 	library_changed.emit()
 	return {"ok": true, "error": ""}

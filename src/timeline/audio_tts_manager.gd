@@ -72,6 +72,8 @@ func is_backend_available(backend_name: String) -> bool:
 			var model := str(_settings.get("piper_model", "")).strip_edges()
 			if command.is_empty() or model.is_empty():
 				return false
+			if not ProjectSerializer.is_safe_process_argument(command) or not ProjectSerializer.is_safe_process_argument(model):
+				return false
 			if not FileAccess.file_exists(model):
 				return false
 			if command.contains("/") and not FileAccess.file_exists(command):
@@ -361,6 +363,8 @@ func _is_safe_espeak_voice(voice: String) -> bool:
 func _synthesize_piper(text: String, output_path: String) -> Dictionary:
 	var command := str(_settings.get("piper_command", "")).strip_edges()
 	var model := str(_settings.get("piper_model", "")).strip_edges()
+	if not ProjectSerializer.is_safe_process_argument(command) or not ProjectSerializer.is_safe_process_argument(model):
+		return {"ok": false, "error": "Piper command/model contains characters that are unsafe for the process runner."}
 	var args := PackedStringArray(["--model", model, "--output_file", output_path])
 	var pipe := OS.execute_with_pipe(command, args, true)
 	if pipe.is_empty() or not pipe.has("stdio") or pipe.get("stdio") == null:

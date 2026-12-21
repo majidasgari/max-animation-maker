@@ -5,7 +5,7 @@
       "path": "addons/humanizer",
       "license": "AGPL-3.0",
       "source": "https://github.com/NitroxNova/humanizer",
-      "notes": "User-approved license exception documented in AGENTS.md; bundled MakeHuman targets and base assets are CC0-1.0."
+      "notes": "User-approved license exception documented in AGENTS.md; bundled MakeHuman targets and base assets are CC0-1.0. Local compatibility patch keeps editor-only EditorInterface lookup out of exported release templates."
     },
     {
       "name": "V-Sekai/godot-vrm",

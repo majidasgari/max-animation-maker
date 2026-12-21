@@ -1,4 +1,4 @@
-.PHONY: import run run-compat editor test check clean
+.PHONY: import run run-compat editor test check clean export-linux export-windows export-macos export-all
 
 GODOT ?= godot4
 CHECK_AGENTS ?= /data/Codes/AGENTS/tools/check-agents.sh
@@ -28,6 +28,18 @@ check:
 		echo "check-agents.sh not found at $(CHECK_AGENTS); skipping"; \
 	fi
 	$(MAKE) test
+
+export-linux:
+	bash tools/build_release.sh linux
+
+export-windows:
+	bash tools/build_release.sh windows
+
+export-macos:
+	bash tools/build_release.sh macos
+
+export-all:
+	bash tools/build_release.sh all
 
 clean:
 	rm -rf .godot build dist

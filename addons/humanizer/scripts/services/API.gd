@@ -17,6 +17,15 @@ func _ready() -> void:
 		var existing_files = [] #cant use dirAccess.get_files_at for existing files once a 'resource pack' is loaded
 		for folder in ProjectSettings.get_setting("addons/humanizer/asset_import_paths"):
 			existing_files.append_array(OSPath.get_files_recursive(folder))
+		# Exported packages keep the downloadable CC0 asset packs next to the
+		# executable because resource packs cannot be opened from inside the PCK.
+		var executable_dir := OS.get_executable_path().get_base_dir()
+		for extra_folder in [
+			executable_dir.path_join("humanizer_data"),
+			executable_dir.path_join("assets/humanizer_data"),
+		]:
+			if DirAccess.dir_exists_absolute(extra_folder):
+				existing_files.append_array(OSPath.get_files_recursive(extra_folder))
 		for file_path in existing_files:
 			if file_path.get_extension() == "zip":
 				ProjectSettings.load_resource_pack(file_path)

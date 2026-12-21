@@ -368,8 +368,26 @@ func get_all_mcp_tools() -> Array[Dictionary]:
 				"additionalProperties": false,
 			},
 		},
+		{
+			"name": "capture_viewport_snapshot",
+			"description": "Capture the current Stage viewport as a compact 512x288 JPEG (base64) for optional visual self-review. Requires the desktop app window; headless mode returns a clear error.",
+			"inputSchema": {
+				"type": "object",
+				"properties": {
+					"include_annotations": {"type": "boolean", "default": false, "description": "Include compact scene/beat context alongside the image."}
+				},
+				"additionalProperties": false,
+			},
+		},
 	])
 	return tools
+
+
+func _find_tool_schema(tool_name: String) -> Dictionary:
+	for tool in get_all_mcp_tools():
+		if tool is Dictionary and str((tool as Dictionary).get("name", "")) == tool_name:
+			return tool
+	return {}
 
 
 func get_openai_tools() -> Array[Dictionary]:
@@ -393,6 +411,15 @@ func call_tool(tool_name: String, arguments: Dictionary = {}, source: String = "
 			"error": "Tool '%s' is not allowed." % tool_name,
 			"valid_values": MCPSecurityGuard.ALLOWED_TOOLS,
 		}
+	var schema := _find_tool_schema(tool_name)
+	if not schema.is_empty():
+		var schema_check := MCPSecurityGuard.validate_tool_arguments(schema.get("inputSchema", {}), arguments)
+		if not bool(schema_check.get("ok", false)):
+			return {
+				"ok": false,
+				"error": str(schema_check.get("error", "Invalid tool arguments.")),
+				"valid_values": schema_check.get("valid_values", []),
+			}
 	match tool_name:
 		"list_locations_and_actions":
 			if stage_director == null:
@@ -433,6 +460,10 @@ func call_tool(tool_name: String, arguments: Dictionary = {}, source: String = "
 			if requested_source == "cloud" or arguments.has("confirm_cost_usd"):
 				return stage_director.create_cloud_asset(arguments, source)
 			return stage_director.search_and_place_prop(arguments, source)
+		"capture_viewport_snapshot":
+			if stage_director == null:
+				return {"ok": false, "error": "StageDirector is not initialized."}
+			return stage_director.capture_viewport_snapshot(bool(arguments.get("include_annotations", false)))
 		"list_character_catalog":
 			if character_engine == null:
 				return {"ok": false, "error": "CharacterEngine is not initialized."}

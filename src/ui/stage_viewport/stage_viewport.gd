@@ -5,6 +5,8 @@ const TIMELINE_SCENE := preload("res://src/ui/beat_timeline_ui/beat_timeline_ui.
 const SNAP_RADIUS := 1.6
 const SNAP_MARKER_COLOR := Color(0.31, 0.55, 1.0, 0.55)
 const SNAP_HIGHLIGHT_COLOR := Color(1.0, 0.72, 0.27, 0.95)
+
+signal visual_critic_requested(beat_id: String)
 const USER_ANCHOR_KINDS := ["sit", "lean_surface", "stand", "look_target"]
 const USER_ANCHOR_LABELS := ["Sit", "Lean", "Stand", "Look"]
 const USER_ANCHOR_COLOR := Color(0.92, 0.35, 0.62, 0.78)
@@ -51,6 +53,7 @@ var _current_render_job_id: String = ""
 
 # Optional cloud asset dialog (Phase 5).
 var _cloud_button: Button
+var _critic_btn: Button
 var _cloud_hint_label: Label
 var _cloud_dialog: AcceptDialog
 var _cloud_guidance_label: Label
@@ -160,6 +163,12 @@ func _build_ui() -> void:
 	_cloud_button.tooltip_text = "Optional paid cloud asset generation (Library-First, disabled by default)"
 	_cloud_button.pressed.connect(_open_cloud_dialog)
 	top_hbox.add_child(_cloud_button)
+
+	_critic_btn = Button.new()
+	_critic_btn.text = "Visual Critic"
+	_critic_btn.tooltip_text = "Run the optional Visual Critic on the selected Beat (requires desktop window, configured Flash API, and enabled in Settings)"
+	_critic_btn.pressed.connect(_on_visual_critic_pressed)
+	top_hbox.add_child(_critic_btn)
 
 	_cloud_hint_label = Label.new()
 	_cloud_hint_label.text = "Cloud: off"
@@ -349,7 +358,19 @@ func _attach_stage() -> void:
 	if stage_director != null and _world_root != null:
 		stage_director.attach_stage_root(_world_root)
 		stage_director.set_render_viewport(_stage_viewport)
+		apply_performance_profile(PerformanceProfiles.get_saved_preview_profile())
 		_refresh_all()
+
+
+func apply_performance_profile(profile: String) -> Dictionary:
+	if _stage_viewport == null:
+		return {"ok": false, "error": "Stage viewport is not ready."}
+	var environment: Environment = null
+	var sun: DirectionalLight3D = null
+	if stage_director != null and stage_director.scene_manager != null:
+		environment = stage_director.scene_manager.get_environment()
+		sun = stage_director.scene_manager.get_sun()
+	return PerformanceProfiles.apply_profile(_stage_viewport, environment, sun, profile)
 
 
 func _wire_signals() -> void:
@@ -497,6 +518,35 @@ func _on_export_pressed() -> void:
 		_refresh_header()
 	else:
 		_set_status("Export failed: %s" % str(result.get("error", "")))
+
+
+func _on_visual_critic_pressed() -> void:
+	if _critic_btn != null:
+		_critic_btn.disabled = true
+		_critic_btn.text = "Critic..."
+	var beat_id := _selected_beat_id
+	if beat_id.is_empty() and not _project_beats().is_empty():
+		beat_id = str((_project_beats()[0] as Dictionary).get("id", ""))
+	visual_critic_requested.emit(beat_id)
+
+
+func show_visual_critic_result(result: Dictionary) -> void:
+	if _critic_btn != null:
+		_critic_btn.disabled = false
+		_critic_btn.text = "Visual Critic"
+	if bool(result.get("skipped", false)) and str(result.get("reason", "")) == "disabled":
+		_set_status("Visual Critic is disabled. Enable it in Settings > Critic & Performance.")
+		return
+	if not bool(result.get("ok", false)):
+		_set_status("Visual Critic failed: %s" % str(result.get("error", "Unknown error.")))
+		return
+	var issue_count := (result.get("issues", []) as Array).size()
+	var applied_count := (result.get("applied", []) as Array).size()
+	var rounds := int(result.get("rounds", 0))
+	if issue_count == 0:
+		_set_status("Visual Critic: no framing issues found (rounds: %d)." % rounds)
+	else:
+		_set_status("Visual Critic: %d issue(s), %d correction(s) applied (rounds: %d)." % [issue_count, applied_count, rounds])
 
 
 # ── Optional Cloud Asset section (Phase 5) ───────────────────────────────

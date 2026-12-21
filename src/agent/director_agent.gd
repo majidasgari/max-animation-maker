@@ -6,6 +6,7 @@ signal assistant_reply(text: String, tool_logs: Array[String])
 signal agent_error(error_text: String)
 signal busy_changed(is_busy: bool)
 signal cost_updated(usage: Dictionary)
+signal visual_critic_finished(result: Dictionary)
 
 var llm_client: OpenAICompatibleLLMClient
 var tool_registry: MCPToolRegistry
@@ -87,6 +88,59 @@ func send_user_message(user_text: String) -> void:
 	_is_busy = false
 	busy_changed.emit(false)
 	assistant_reply.emit("Updated character using studio tools.", tool_logs)
+
+
+func run_visual_critic(beat_id: String = "") -> Dictionary:
+	if tool_registry == null or tool_registry.stage_director == null:
+		return {"ok": false, "error": "StageDirector is not initialized."}
+	var director: StageDirector = tool_registry.stage_director
+	var settings := VisualCritic.get_settings()
+	if not bool(settings.get("enabled", false)):
+		return {
+			"ok": true,
+			"skipped": true,
+			"reason": "disabled",
+			"applied": [],
+			"rounds": 0,
+			"issues": [],
+		}
+	var project: Dictionary = director.studio_core.project_state if director.studio_core != null else {}
+	var beats: Array = project.get("beats", []) if project.get("beats", []) is Array else []
+	if beats.is_empty():
+		return {"ok": false, "error": "Project has no Beats to review.", "valid_values": []}
+	var target_id := beat_id.strip_edges()
+	if target_id.is_empty():
+		target_id = str((beats[0] as Dictionary).get("id", ""))
+	var target_beat: Dictionary = {}
+	var beat_ids: Array = []
+	for beat in beats:
+		if not (beat is Dictionary):
+			continue
+		beat_ids.append(str((beat as Dictionary).get("id", "")))
+		if str((beat as Dictionary).get("id", "")) == target_id:
+			target_beat = beat
+	if target_beat.is_empty():
+		return {
+			"ok": false,
+			"error": "Unknown beat_id '%s'." % target_id,
+			"valid_values": beat_ids,
+		}
+	var snapshot := director.capture_viewport_snapshot(false)
+	if not bool(snapshot.get("ok", false)):
+		visual_critic_finished.emit(snapshot)
+		return snapshot
+	var critic := VisualCritic.new()
+	critic.configure(tool_registry)
+	critic.snapshot_provider = Callable(director, "capture_viewport_snapshot")
+	var context := {
+		"scene_summary": director.get_scene_summary_text(),
+		"beat_id": target_id,
+		"camera": (target_beat.get("camera", {}) as Dictionary).duplicate(true) if target_beat.get("camera", null) is Dictionary else {},
+	}
+	var max_retries := int(settings.get("max_retries", VisualCritic.MAX_RETRIES))
+	var result: Dictionary = await critic.review(snapshot, context, llm_client, max_retries)
+	visual_critic_finished.emit(result)
+	return result
 
 
 func _build_system_prompt() -> String:

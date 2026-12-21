@@ -6,6 +6,10 @@ signal server_started(host: String, port: int)
 signal server_error(message: String)
 signal request_handled(method: String, ok: bool)
 
+const MAX_HEADER_BYTES := 16 * 1024
+const MAX_REQUEST_BODY_BYTES := 1024 * 1024
+const MAX_ACTIVE_PEERS := 64
+
 var bind_host: String = "127.0.0.1"
 var bind_port: int = 18765
 var security_guard: MCPSecurityGuard = MCPSecurityGuard.new()
@@ -85,11 +89,14 @@ func poll_once() -> void:
 	while _tcp.is_connection_available():
 		var peer := _tcp.take_connection()
 		if peer != null:
-			_active_peers.append({
-				"peer": peer,
-				"buf": PackedByteArray(),
-				"deadline": now + 3000,
-			})
+			if _active_peers.size() >= MAX_ACTIVE_PEERS:
+				peer.disconnect_from_host()
+			else:
+				_active_peers.append({
+					"peer": peer,
+					"buf": PackedByteArray(),
+					"deadline": now + 3000,
+				})
 
 	var ai := _active_peers.size() - 1
 	while ai >= 0:
@@ -103,6 +110,12 @@ func poll_once() -> void:
 				var buf: PackedByteArray = aentry["buf"]
 				buf.append_array(chunk[1])
 				aentry["buf"] = buf
+				if buf.size() > MAX_HEADER_BYTES + MAX_REQUEST_BODY_BYTES:
+					_active_peers.remove_at(ai)
+					_send_http_json(ap, 413, {"error": "Request exceeds the maximum allowed size."})
+					_queue_close(ap)
+					ai -= 1
+					continue
 
 		var parsed_req := _try_parse_http_request(aentry["buf"] as PackedByteArray)
 		var st := ap.get_status()
@@ -122,7 +135,7 @@ func _queue_close(peer: StreamPeerTCP) -> void:
 
 func _handle_parsed_request(peer: StreamPeerTCP, req: Dictionary) -> void:
 	if not bool(req.get("ok", false)):
-		_send_http_json(peer, 400, {"error": str(req.get("error", "Bad request"))})
+		_send_http_json(peer, int(req.get("status", 400)), {"error": str(req.get("error", "Bad request"))})
 		_queue_close(peer)
 		return
 
@@ -242,36 +255,52 @@ func _rpc_error(rpc_id: Variant, code: int, message: String) -> Dictionary:
 
 
 func _try_parse_http_request(raw_bytes: PackedByteArray) -> Dictionary:
+	if raw_bytes.size() > MAX_HEADER_BYTES + MAX_REQUEST_BODY_BYTES:
+		return {"complete": true, "ok": false, "status": 413, "error": "Request exceeds the maximum allowed size."}
 	var full_text := raw_bytes.get_string_from_utf8()
 	var header_end := full_text.find("\r\n\r\n")
 	if header_end < 0:
+		if raw_bytes.size() > MAX_HEADER_BYTES:
+			return {"complete": true, "ok": false, "status": 431, "error": "HTTP headers exceed the maximum allowed size."}
 		return {"complete": false}
+	if header_end > MAX_HEADER_BYTES:
+		return {"complete": true, "ok": false, "status": 431, "error": "HTTP headers exceed the maximum allowed size."}
 
 	var hdr_block := full_text.substr(0, header_end)
-	var content_length := 0
-	for line in hdr_block.split("\r\n"):
-		if line.to_lower().begins_with("content-length:"):
-			content_length = int(line.split(":", false, 1)[1].strip_edges())
+	var header_lines := hdr_block.split("\r\n")
+	if header_lines.is_empty():
+		return {"complete": true, "ok": false, "status": 400, "error": "Empty HTTP request"}
+	var req_parts := header_lines[0].split(" ")
+	if req_parts.size() < 2:
+		return {"complete": true, "ok": false, "status": 400, "error": "Malformed request line"}
 
+	var content_length := -1
+	var headers: Dictionary = {}
+	for i in range(1, header_lines.size()):
+		var line: String = header_lines[i]
+		var colon := line.find(":")
+		if colon <= 0:
+			continue
+		var hk := line.substr(0, colon).strip_edges()
+		var hv := line.substr(colon + 1).strip_edges()
+		var low_key := hk.to_lower()
+		if low_key == "transfer-encoding":
+			return {"complete": true, "ok": false, "status": 400, "error": "Chunked transfer encoding is not supported."}
+		if low_key == "content-length":
+			if content_length >= 0:
+				return {"complete": true, "ok": false, "status": 400, "error": "Duplicate Content-Length header."}
+			if not hv.is_valid_int() or int(hv) < 0:
+				return {"complete": true, "ok": false, "status": 400, "error": "Invalid Content-Length header."}
+			content_length = int(hv)
+			if content_length > MAX_REQUEST_BODY_BYTES:
+				return {"complete": true, "ok": false, "status": 413, "error": "Request body exceeds the maximum allowed size."}
+		headers[hk] = hv
+
+	if content_length < 0:
+		content_length = 0
 	var body_start := header_end + 4
 	if raw_bytes.size() < body_start + content_length:
 		return {"complete": false}
-
-	var header_lines := hdr_block.split("\r\n")
-	if header_lines.is_empty():
-		return {"complete": true, "ok": false, "error": "Empty HTTP request"}
-
-	var req_parts := header_lines[0].split(" ")
-	if req_parts.size() < 2:
-		return {"complete": true, "ok": false, "error": "Malformed request line"}
-
-	var headers: Dictionary = {}
-	for i in range(1, header_lines.size()):
-		var colon := header_lines[i].find(":")
-		if colon > 0:
-			var hk := header_lines[i].substr(0, colon).strip_edges()
-			var hv := header_lines[i].substr(colon + 1).strip_edges()
-			headers[hk] = hv
 
 	var body_bytes := raw_bytes.slice(body_start, body_start + content_length)
 	return {
@@ -283,7 +312,6 @@ func _try_parse_http_request(raw_bytes: PackedByteArray) -> Dictionary:
 		"body": body_bytes.get_string_from_utf8(),
 	}
 
-
 func _send_http_json(peer: StreamPeerTCP, status_code: int, payload: Dictionary) -> void:
 	var body := JSON.stringify(payload).to_utf8_buffer()
 	var reason := "OK"
@@ -292,7 +320,9 @@ func _send_http_json(peer: StreamPeerTCP, status_code: int, payload: Dictionary)
 		401: reason = "Unauthorized"
 		404: reason = "Not Found"
 		405: reason = "Method Not Allowed"
+		413: reason = "Payload Too Large"
 		429: reason = "Too Many Requests"
+		431: reason = "Request Header Fields Too Large"
 	var hdr := (
 		"HTTP/1.1 %d %s\r\n" % [status_code, reason]
 		+ "Content-Type: application/json\r\n"

@@ -19,12 +19,17 @@ var _serializer: ProjectSerializer = ProjectSerializer.new()
 
 static func resolve_ffmpeg_path() -> String:
 	var env_path := OS.get_environment("STUDIO_FFMPEG").strip_edges()
-	if not env_path.is_empty():
+	if not env_path.is_empty() and ProjectSerializer.is_safe_process_argument(env_path):
 		if FileAccess.file_exists(env_path) or _command_works(env_path):
 			return env_path
 	var bundled := "res://tools/ffmpeg/ffmpeg"
 	if FileAccess.file_exists(bundled):
 		return ProjectSettings.globalize_path(bundled)
+	var executable_dir := OS.get_executable_path().get_base_dir()
+	for candidate_name in ["ffmpeg", "ffmpeg.exe", "tools/ffmpeg/ffmpeg", "tools/ffmpeg/ffmpeg.exe"]:
+		var candidate := executable_dir.path_join(candidate_name)
+		if FileAccess.file_exists(candidate):
+			return candidate
 	if _command_works("ffmpeg"):
 		return "ffmpeg"
 	return ""
@@ -156,10 +161,14 @@ func render_frames_async(
 func render_project_async(stage_director: Variant, opts: Dictionary) -> Dictionary:
 	if stage_director == null:
 		return {"ok": false, "error": "StageDirector is null."}
-	if DisplayServer.get_name() == "headless":
-		return {"ok": false, "error": "Video rendering requires a display; headless mode has no renderable stage viewport."}
 	if not stage_director.has_method("prepare_beat"):
 		return {"ok": false, "error": "stage_director does not look like a StageDirector."}
+	var synthetic_frame_provider := Callable()
+	var frame_provider_value: Variant = opts.get("frame_provider", null)
+	if frame_provider_value is Callable:
+		synthetic_frame_provider = frame_provider_value
+	if DisplayServer.get_name() == "headless" and not synthetic_frame_provider.is_valid():
+		return {"ok": false, "error": "Video rendering requires a display; headless mode has no renderable stage viewport."}
 	var project: Dictionary = stage_director.studio_core.project_state if stage_director.studio_core != null else {}
 	var beats_value: Variant = project.get("beats", [])
 	if not (beats_value is Array) or (beats_value as Array).is_empty():
@@ -212,49 +221,69 @@ func render_project_async(stage_director: Variant, opts: Dictionary) -> Dictiona
 	var audio_inputs := _collect_audio_inputs(stage_director, project, beats)
 	var progress_cb: Callable = opts.get("progress_cb", Callable()) if opts.get("progress_cb", null) is Callable else Callable()
 	var yield_cb: Callable = opts.get("yield_cb", Callable()) if opts.get("yield_cb", null) is Callable else Callable()
-	var original_size: Vector2i = render_viewport.size
-	render_viewport.size = size
-	await RenderingServer.frame_post_draw
-	await RenderingServer.frame_post_draw
 
 	var scene_manager = stage_director.scene_manager
 	var camera_director = stage_director.camera_director
-	var state := {"beat_index": -1, "base_camera": {}}
-	var frame_provider := func(frame_index: int) -> Image:
-		var t := float(frame_index) / float(fps)
-		var cursor := 0.0
-		var beat_index := -1
-		var beat_start := 0.0
-		var beat_duration := 1.0
-		for j in range(beats.size()):
-			if not (beats[j] is Dictionary):
-				continue
-			var duration := maxf(float(beats[j].get("duration_sec", 0.0)), 0.05)
-			if t < cursor + duration or j == beats.size() - 1:
-				beat_index = j
-				beat_start = cursor
-				beat_duration = duration
-				break
-			cursor += duration
-		if beat_index < 0:
-			return null
-		var beat: Dictionary = beats[beat_index]
-		if beat_index != int(state.get("beat_index", -1)):
-			state["beat_index"] = beat_index
-			var prep: Dictionary = stage_director.prepare_beat(beat)
-			state["base_camera"] = prep.get("camera", {}) if prep is Dictionary else {}
-		var base_camera: Dictionary = state.get("base_camera", {}) if state.get("base_camera", {}) is Dictionary else {}
-		var local_t := clampf((t - beat_start) / maxf(beat_duration, 0.05), 0.0, 1.0)
-		var camera: Dictionary = beat.get("camera", {}) if beat.get("camera", {}) is Dictionary else {}
-		var movement := str(camera.get("movement", "static"))
-		if bool(base_camera.get("ok", false)):
-			var moved: Dictionary = camera_director.apply_movement(base_camera, movement, local_t)
-			if bool(moved.get("ok", false)):
-				stage_director._apply_camera_pose(moved.get("position", Vector3.ZERO), moved.get("look_at", Vector3.ZERO), float(moved.get("fov", 42.0)))
+	var environment: Environment = null
+	var sun: DirectionalLight3D = null
+	if scene_manager != null:
+		if scene_manager.has_method("get_environment"):
+			environment = scene_manager.get_environment()
+		if scene_manager.has_method("get_sun"):
+			sun = scene_manager.get_sun()
+	var profile_viewport := render_viewport as SubViewport
+	var profile_result := {"ok": true, "error": ""}
+	if profile_viewport != null:
+		profile_result = PerformanceProfiles.apply_profile(profile_viewport, environment, sun, "export")
+	if not bool(profile_result.get("ok", false)):
+		return {"ok": false, "error": str(profile_result.get("error", "Could not apply the export performance profile."))}
+
+	var original_size: Vector2i = render_viewport.size
+	render_viewport.size = size
+	if not synthetic_frame_provider.is_valid():
 		await RenderingServer.frame_post_draw
-		if scene_manager == null:
-			return null
-		return render_viewport.get_texture().get_image()
+		await RenderingServer.frame_post_draw
+
+	var state := {"beat_index": -1, "base_camera": {}}
+	var frame_provider: Callable
+	if synthetic_frame_provider.is_valid():
+		frame_provider = synthetic_frame_provider
+	else:
+		frame_provider = func(frame_index: int) -> Image:
+			var t := float(frame_index) / float(fps)
+			var cursor := 0.0
+			var beat_index := -1
+			var beat_start := 0.0
+			var beat_duration := 1.0
+			for j in range(beats.size()):
+				if not (beats[j] is Dictionary):
+					continue
+				var duration := maxf(float(beats[j].get("duration_sec", 0.0)), 0.05)
+				if t < cursor + duration or j == beats.size() - 1:
+					beat_index = j
+					beat_start = cursor
+					beat_duration = duration
+					break
+				cursor += duration
+			if beat_index < 0:
+				return null
+			var beat: Dictionary = beats[beat_index]
+			if beat_index != int(state.get("beat_index", -1)):
+				state["beat_index"] = beat_index
+				var prep: Dictionary = stage_director.prepare_beat(beat)
+				state["base_camera"] = prep.get("camera", {}) if prep is Dictionary else {}
+			var base_camera: Dictionary = state.get("base_camera", {}) if state.get("base_camera", {}) is Dictionary else {}
+			var local_t := clampf((t - beat_start) / maxf(beat_duration, 0.05), 0.0, 1.0)
+			var camera: Dictionary = beat.get("camera", {}) if beat.get("camera", {}) is Dictionary else {}
+			var movement := str(camera.get("movement", "static"))
+			if bool(base_camera.get("ok", false)):
+				var moved: Dictionary = camera_director.apply_movement(base_camera, movement, local_t)
+				if bool(moved.get("ok", false)):
+					stage_director._apply_camera_pose(moved.get("position", Vector3.ZERO), moved.get("look_at", Vector3.ZERO), float(moved.get("fov", 42.0)))
+			await RenderingServer.frame_post_draw
+			if scene_manager == null:
+				return null
+			return render_viewport.get_texture().get_image()
 
 	var render_result := await render_frames_async(
 		frame_provider,
@@ -267,8 +296,13 @@ func render_project_async(stage_director: Variant, opts: Dictionary) -> Dictiona
 		progress_cb,
 		yield_cb
 	)
+	if profile_viewport != null:
+		PerformanceProfiles.apply_profile(profile_viewport, environment, sun, "live")
 	render_viewport.size = original_size
-	await RenderingServer.frame_post_draw
+	if not synthetic_frame_provider.is_valid():
+		await RenderingServer.frame_post_draw
+	render_result["profile_applied"] = "export"
+	render_result["profile_restored"] = "live"
 	if bool(render_result.get("ok", false)):
 		render_result["duration_sec"] = total_duration
 		render_result["total_frames"] = total_frames

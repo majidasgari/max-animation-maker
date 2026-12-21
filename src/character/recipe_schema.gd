@@ -290,6 +290,17 @@ static func get_body_presets() -> Dictionary:
 	}
 
 
+static func is_safe_id(value: String) -> bool:
+	if value.is_empty() or value.length() > 128:
+		return false
+	for i in range(value.length()):
+		var c := value.unicode_at(i)
+		var ok := (c >= 48 and c <= 57) or (c >= 97 and c <= 122) or c == 95
+		if not ok:
+			return false
+	return true
+
+
 static func sanitize_id(raw_name: String) -> String:
 	var s := raw_name.strip_edges().to_lower()
 	var out := ""
@@ -314,6 +325,8 @@ static func validate(recipe: Dictionary, catalog: Dictionary = {}) -> Dictionary
 		return {"ok": false, "error": "Unsupported or missing schema_version (expected '1.0').", "valid_values": [SCHEMA_VERSION]}
 	if str(recipe.get("id", "")).strip_edges().is_empty():
 		return {"ok": false, "error": "Character 'id' must be non-empty.", "valid_values": []}
+	if not is_safe_id(str(recipe.get("id", "")).strip_edges()):
+		return {"ok": false, "error": "Character 'id' may only contain lowercase letters, digits and underscores.", "valid_values": []}
 	if str(recipe.get("name", "")).strip_edges().is_empty():
 		return {"ok": false, "error": "Character 'name' must be non-empty.", "valid_values": []}
 	var engine := str(recipe.get("engine", "humanizer"))

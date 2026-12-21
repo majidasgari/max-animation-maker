@@ -914,11 +914,11 @@ func _test_mcp_phase4() -> bool:
 	var guard := MCPSecurityGuard.new()
 	var registry := MCPToolRegistry.new(_engine, guard, _director)
 	var resources := MCPResources.new(_engine, _director, _director.location_catalog)
-	if not _require(MCPSecurityGuard.ALLOWED_TOOLS.size() == 14, "MCPSecurityGuard must allow exactly 14 Phase 4 tools"):
+	if not _require(MCPSecurityGuard.ALLOWED_TOOLS.size() == 15, "MCPSecurityGuard must allow exactly 14 Phase 4 tools"):
 		return false
-	if not _require(registry.get_all_mcp_tools().size() == 14 and registry.get_mcp_tools().size() == 9, "get_all_mcp_tools must expose 14 tools while get_mcp_tools stays at 9"):
+	if not _require(registry.get_all_mcp_tools().size() == 15 and registry.get_mcp_tools().size() == 9, "get_all_mcp_tools must expose 15 tools while get_mcp_tools stays at 9"):
 		return false
-	if not _require(registry.get_openai_tools().size() == 14, "OpenAI tool schemas must expose 14 tools"):
+	if not _require(registry.get_openai_tools().size() == 15, "OpenAI tool schemas must expose 15 tools"):
 		return false
 	for tool_name in ["build_room_layout", "search_and_place_prop"]:
 		if not _require(guard.is_tool_allowed(tool_name), "MCPSecurityGuard must allow " + tool_name):
@@ -1007,5 +1007,5 @@ func _test_mcp_phase4() -> bool:
 			break
 	if not _require(found_mcp_room, "MCP list_locations_and_actions must list newly built generated locations"):
 		return false
-	print("  MCP 14 tools + sync build_room_layout/search_and_place_prop + valid_values + overlay anchors resource OK")
+	print("  MCP 15 tools + sync build_room_layout/search_and_place_prop + valid_values + overlay anchors resource OK")
 	return true

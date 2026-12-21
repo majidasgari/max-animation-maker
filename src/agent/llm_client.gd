@@ -5,6 +5,7 @@ extends Node
 signal usage_updated(usage: Dictionary)
 
 const SETTINGS_PATH := "user://studio_settings.cfg"
+const MAX_RESPONSE_BYTES := 8 * 1024 * 1024
 
 var base_url: String = "https://api.deepseek.com/v1"
 var api_key: String = ""
@@ -63,19 +64,54 @@ func get_usage_summary() -> Dictionary:
 	}
 
 
-func chat_completion(messages: Array, tools: Array = []) -> Dictionary:
-	if not is_configured():
-		return {"ok": false, "error": "API Key, Base URL, or Model is not configured. Open Settings to set them."}
+static func is_allowed_endpoint_url(url: String) -> bool:
+	var clean := url.strip_edges().to_lower()
+	if clean.begins_with("https://"):
+		var rest := clean.substr(8)
+		return not rest.is_empty() and not rest.begins_with("/")
+	if clean.begins_with("http://"):
+		var rest := clean.substr(7)
+		var host_port := rest.split("/", true, 1)[0]
+		if host_port.is_empty() or host_port.contains("@"):
+			return false
+		var host := host_port
+		if host.begins_with("["):
+			var close := host.find("]")
+			if close < 0:
+				return false
+			host = host.substr(0, close + 1)
+		else:
+			var colon := host.rfind(":")
+			if colon > 0:
+				host = host.substr(0, colon)
+		return host == "127.0.0.1" or host == "localhost" or host == "[::1]"
+	return false
 
-	var endpoint := base_url.trim_suffix("/") + "/chat/completions"
+
+static func build_chat_payload(p_model: String, messages: Array, tools: Array = []) -> Dictionary:
 	var payload: Dictionary = {
-		"model": model,
+		"model": p_model,
 		"messages": messages,
 		"temperature": 0.4,
 	}
 	if not tools.is_empty():
 		payload["tools"] = tools
 		payload["tool_choice"] = "auto"
+	return payload
+
+
+func chat_completion(messages: Array, tools: Array = []) -> Dictionary:
+	if not is_configured():
+		return {"ok": false, "error": "API Key, Base URL, or Model is not configured. Open Settings to set them."}
+	if not is_allowed_endpoint_url(base_url):
+		return {
+			"ok": false,
+			"error": "Invalid LLM base_url. Use https://<host>/v1 (HTTP is allowed only for localhost/127.0.0.1).",
+			"valid_values": ["llm.base_url"],
+		}
+
+	var endpoint := base_url.trim_suffix("/") + "/chat/completions"
+	var payload := build_chat_payload(model, messages, tools)
 
 	var headers := PackedStringArray([
 		"Content-Type: application/json",
@@ -94,6 +130,8 @@ func chat_completion(messages: Array, tools: Array = []) -> Dictionary:
 
 	if result_code != HTTPRequest.RESULT_SUCCESS:
 		return {"ok": false, "error": "Network error (code %d)." % result_code}
+	if body_bytes.size() > MAX_RESPONSE_BYTES:
+		return {"ok": false, "error": "LLM response exceeds the maximum allowed size."}
 
 	var parsed = JSON.parse_string(body_text)
 	if http_status < 200 or http_status >= 300:

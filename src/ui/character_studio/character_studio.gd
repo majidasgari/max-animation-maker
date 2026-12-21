@@ -166,6 +166,8 @@ var _orbit_cam: StudioOrbitCamera
 var _stage_viewport: SubViewport
 var _stage_root: Node3D
 var _character_anchor: Node3D
+var _studio_environment: Environment
+var _studio_key_light: DirectionalLight3D
 
 var _name_input: LineEdit
 var _engine_badge: Label
@@ -214,6 +216,12 @@ func _start_engine() -> void:
 
 func get_stage_viewport() -> SubViewport:
 	return _stage_viewport
+
+
+func apply_performance_profile(profile: String) -> Dictionary:
+	if _stage_viewport == null:
+		return {"ok": false, "error": "Character Studio viewport is not ready."}
+	return PerformanceProfiles.apply_profile(_stage_viewport, _studio_environment, _studio_key_light, profile)
 
 
 func _connect_engine() -> void:
@@ -998,6 +1006,7 @@ func _on_preview_changed(anim_name: String, expr_name: String) -> void:
 
 func _setup_3d_stage() -> void:
 	var env := Environment.new()
+	_studio_environment = env
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color("#0D1017")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
@@ -1008,6 +1017,7 @@ func _setup_3d_stage() -> void:
 	_stage_root.add_child(world_env)
 
 	var key_light := DirectionalLight3D.new()
+	_studio_key_light = key_light
 	key_light.rotation_degrees = Vector3(-34.0, 38.0, 0.0)
 	key_light.light_energy = 1.25
 	key_light.light_color = Color("#FFF6EB")
@@ -1047,6 +1057,7 @@ func _setup_3d_stage() -> void:
 	_orbit_cam = StudioOrbitCamera.new()
 	_stage_root.add_child(_orbit_cam)
 	_orbit_cam.focus_body()
+	apply_performance_profile(PerformanceProfiles.get_saved_preview_profile())
 
 
 func _on_viewport_gui_input(event: InputEvent) -> void:
